@@ -1,7 +1,7 @@
 class InvoicesController < ApplicationController
   include ActionView::Helpers::NumberHelper
   helper_method :can_apply_discount?
-  before_action :set_invoice, only: %i[ show edit update fiscalise save_fiscal_invoice destroy print receipt delivery_note disable edit_license sms_reminder email_reminder assign_branches setoff]
+  before_action :set_invoice, only: %i[ show edit update fiscalise save_fiscal_invoice submit_to_zimra destroy print receipt delivery_note disable edit_license sms_reminder email_reminder assign_branches setoff]
 
   # GET /invoices
   INVOICE_TABS = %w[all unpaid overdue paid].freeze
@@ -232,6 +232,26 @@ class InvoicesController < ApplicationController
     end
   end
 
+  # Sends the invoice to ZIMRA through the RevMax fiscal device.
+  def submit_to_zimra
+    FiscaliseInvoice.call(@invoice)
+    redirect_to @invoice, notice: "Fiscalised with ZIMRA. Verification code #{@invoice.fiscal_verification_code}.", status: :see_other
+  rescue RevmaxClient::Error, *RevmaxClient::NETWORK_ERRORS => e
+    Rails.logger.error("ZIMRA fiscalisation failed for invoice #{@invoice.id}: #{e.class}: #{e.message}")
+    redirect_to @invoice, alert: "ZIMRA did not accept the invoice: #{e.message}", status: :see_other
+  end
+
+  # Sends a credit note to ZIMRA; its invoice must already be there.
+  def submit_credit_note_to_zimra
+    credit_note = CreditNote.where(tenant_id: tenant.id).find(params[:id])
+    FiscaliseCreditNote.call(credit_note)
+    redirect_to credit_notes_invoices_path, notice: "Credit note #{credit_note.document_number} sent to ZIMRA. " \
+                                                    "Verification code #{credit_note.fiscal_verification_code}.", status: :see_other
+  rescue RevmaxClient::Error, *RevmaxClient::NETWORK_ERRORS => e
+    Rails.logger.error("ZIMRA fiscalisation failed for credit note #{credit_note&.id}: #{e.class}: #{e.message}")
+    redirect_to credit_notes_invoices_path, alert: "ZIMRA did not accept credit note #{credit_note&.document_number}: #{e.message}", status: :see_other
+  end
+
   # DELETE /invoices/1
   def destroy
     if @invoice.update_attribute(:deleted, true)
@@ -405,7 +425,7 @@ class InvoicesController < ApplicationController
   end
 
   def credit_notes
-    @credit_notes = CreditNote.where(tenant_id: tenant.id).order('created_at Desc')
+    @credit_notes = CreditNote.where(tenant_id: tenant.id).includes(:invoice, :user).order('created_at Desc')
   end
 
   def print_credit_note
@@ -486,15 +506,16 @@ class InvoicesController < ApplicationController
 
       end
       pdf.move_up 10
-      bank = [
-        ["Transfer Funds to:"],
-        ["#{@invoice.bank.account_name}"],
-        ["Bank - #{@invoice.bank.bank_name}"],
-        ["Branch - #{@invoice.bank.branch}"],
-        ["Account # #{@invoice.bank.account_number}"],
-
-      ]
-      pdf.table(bank, :cell_style => { :borders => [], :padding => 1, :size => 9 }, :position => :center)
+      if @invoice.bank
+        bank = [
+          ["Transfer Funds to:"],
+          ["#{@invoice.bank.account_name}"],
+          ["Bank - #{@invoice.bank.bank_name}"],
+          ["Branch - #{@invoice.bank.branch}"],
+          ["Account # #{@invoice.bank.account_number}"],
+        ]
+        pdf.table(bank, :cell_style => { :borders => [], :padding => 1, :size => 9 }, :position => :center)
+      end
 
       pdf.draw_text "#{title} ##{@invoice.invoice_number} | Generated from Aibes Billing System ver7.1", :at => [0,0], style: :normal, size: 6
     when 'aibes'
@@ -532,14 +553,15 @@ class InvoicesController < ApplicationController
       pdf.stroke_horizontal_rule
       pdf.move_down 32
 
+      # ZIMRA's FDMS template: "Document No:", the date, the credited invoice's number and a reason.
       invoice_details = [
         ["Document No:","#{@credit_note.document_number}"],
-        ["Reference No:","#{@credit_note.reference_number}"],
+        ["Date:","#{@credit_note.transaction_date.strftime("%d/%m/%Y")}"],
+        ["Reference Invoice No:","#{@credit_note.reference_number}"],
         ["Order No:","#{invoice.order_number}"],
         ["Currency:","#{invoice.currency.name}"]
-
       ]
-      pdf.table(invoice_details, :column_widths => [70, 70], :cell_style => { :borders => [], :padding => 0, :size => 9 }, :position => :right)
+      pdf.table(invoice_details, :column_widths => [95, 70], :cell_style => { :borders => [], :padding => 0, :size => 9 }, :position => :right)
 
       pdf.move_up 50
       pdf.fill_color "056CA1"
@@ -579,10 +601,10 @@ class InvoicesController < ApplicationController
         invoice_footer = [
         ["Sub Total (Excl)",number_to_currency(invoice.sub_total, unit: "")],
         ["VAT Total",number_to_currency(invoice.vat, unit: "")],
-        ["Invoice Total #{invoice.currency.name}",number_to_currency(invoice.total, unit: "")],
+        ["Credit Note Total #{invoice.currency.name}",number_to_currency(invoice.total, unit: "")],
         ]
 
-        pdf.table(invoice_footer, :column_widths => [80,70], :cell_style => { :borders => [:bottom], :padding => 4, :size => 9, :align => :left }, :position => :right)
+        pdf.table(invoice_footer, :column_widths => [110,70], :cell_style => { :borders => [:bottom], :padding => 4, :size => 9, :align => :left }, :position => :right)
 
       end
       pdf.move_up 10
@@ -596,6 +618,7 @@ class InvoicesController < ApplicationController
       # ]
       # pdf.table(bank, :cell_style => { :borders => [], :padding => 1, :size => 9 }, :position => :center)
 
+      FiscalQr.draw(pdf, @credit_note)
       pdf.number_pages "#{title} for ##{@credit_note.reference_number} | Generated from Aibes Billing System ver7.1", :start_count_at => 0, :page_filter => :all, :at => [pdf.bounds.right - 300, 8], :align => :right, :size => 7      
       pdf.number_pages "A product of Dapsoft Solutions | <page> of <total>", :start_count_at => 0, :page_filter => :all, :at => [pdf.bounds.right - 200, 0], :align => :right, :size => 5.5  
     else

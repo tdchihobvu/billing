@@ -60,7 +60,7 @@ class CreditNotePdf < Prawn::Document
 		end
 
 		move_up 10
-		unless @invoice.bank_id.nil?
+		unless @invoice.bank.nil?
 			# stroke_rectangle [0,200], 350,80
 			bounding_box([0,180], width: 350, height: 80, :pad => 2) do 
 			  fill_color "056CA1"

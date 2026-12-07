@@ -11,10 +11,11 @@ body {
   --accent: var(--brand);
   --accent-deep: color-mix(in srgb, var(--brand) 74%, #000);
   --accent-text: color-mix(in srgb, var(--brand) 86%, #000);
-  --chrome: color-mix(in srgb, var(--brand) 20%, #100607);
-  --chrome-2: color-mix(in srgb, var(--brand) 32%, #100607);
-  --chrome-text: #ead9da;
-  --chrome-muted: #c9aeb0;
+  // The sidebar is the company colour itself; --chrome-2 is its darker shade for hover and the open page.
+  --chrome: var(--brand);
+  --chrome-2: color-mix(in srgb, var(--brand) 78%, #000);
+  --chrome-text: var(--brand-ink);
+  --chrome-muted: color-mix(in srgb, var(--brand-ink) 88%, var(--brand));
   --sun: #f3b81b;
   --sun-soft: #fff3cf;
   --ground: #faf7f7;

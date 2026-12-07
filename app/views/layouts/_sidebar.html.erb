@@ -49,6 +49,7 @@
           <%= link_to "New invoice", (default_module == 'licensing' ? license_invoices_path : proforma_invoices_path), class: "collapse-item" if can?("invoices.create") %>
           <%= link_to "View invoices", invoices_path, class: "collapse-item" if can?("invoices.view") %>
           <%= link_to "Credit notes", credit_notes_invoices_path, class: "collapse-item" if default_module != 'licensing' && can?("invoices.view") %>
+          <%= link_to "ZIMRA fiscal day", fiscal_days_path, class: "collapse-item" if can?("invoices.fiscal_day") %>
         <% end %>
       <% end %>
 

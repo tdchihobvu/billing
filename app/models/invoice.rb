@@ -36,6 +36,8 @@ class Invoice < ApplicationRecord
   # A licence invoice that becomes fully paid marks its licence paid, which queues it for approval.
   after_save :mark_license_paid, if: -> { saved_change_to_paid?(to: true) }
   before_validation :populate_invoice_items
+  # The number shown on the form is a preview; the real one is given out when saving.
+  before_create :assign_free_number
   validate :invoice_items_cannot_be_empty
   validate :discount_within_invoice, if: :will_save_change_to_discount?
   # validates :bank_id, presence: true
@@ -73,11 +75,10 @@ class Invoice < ApplicationRecord
     return 'PROFORMA INVOICE' if self.is_proforma == true
   end
 
-  # def bank
-  #   unless self.bank_id.nil?
-  #     Bank.find(self.bank_id)
-  #   end
-  # end
+  # The bank to pay into. Only this company's own banks: old data has invoices pointing at another company's bank.
+  def bank
+    Bank.find_by(id: bank_id, tenant_id: tenant_id) unless bank_id.nil?
+  end
 
   def statement_description
     d = self.description
@@ -168,6 +169,27 @@ class Invoice < ApplicationRecord
     save_prepared_balance # after_update keeps the licence's paid status in step; a duplicate is flagged, not fatal
   ensure
     self.reconciling = false
+  end
+
+  # Two people saving invoices at the same moment both took "last number + 1" (ZM00858 went
+  # to four clients, ZM06179 to two). Numbers are now given out one at a time per company,
+  # while the invoice is saved: the company row is locked until this save commits, and a
+  # number already in use is replaced with the next free one.
+  def assign_free_number
+    return if tenant_id.blank?
+
+    Tenant.lock.find(tenant_id)
+    siblings = Invoice.where(tenant_id: tenant_id, is_proforma: is_proforma? ? true : [false, nil])
+    return if invoice_number.present? && !siblings.where(invoice_number: invoice_number).exists?
+
+    last = siblings.where.not(invoice_number: [nil, ""]).order(:invoice_number).last
+    self.invoice_number = last ? last.invoice_number.next : first_invoice_number
+  end
+
+  def first_invoice_number
+    key = ConfigKey.find_by(name: is_proforma? ? "Proforma Invoice No." : "Invoice No.")
+    SystemSetting.find_by(tenant_id: tenant_id, config_key_id: key&.id)&.config_value.presence ||
+      (is_proforma? ? "PF00001" : "ZM00001")
   end
 
   def account_figures_changed?

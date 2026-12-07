@@ -55,6 +55,16 @@ class BalanceReconcileTest < ActiveSupport::TestCase
     assert_not_equal other.client_id, @invoice.client_id
   end
 
+  test "an invoice saved with a number already in use gets the next free number" do
+    taken = @invoice.invoice_number
+    copy = @invoice.dup
+    copy.invoice_date = @invoice.invoice_date + 1 # not a same-day duplicate
+    copy.save!(validate: false)
+
+    assert_not_equal taken, copy.invoice_number
+    assert_equal 1, Invoice.where(tenant_id: @invoice.tenant_id, is_proforma: false, invoice_number: taken).count
+  end
+
   test "a fully paid invoice gets no account credit" do
     @receipt.update!(invoice_id: @invoice.id, amount: @invoice.total)
 

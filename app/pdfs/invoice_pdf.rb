@@ -60,7 +60,7 @@ class InvoicePdf < Prawn::Document
 		end
 
 		move_up 10
-		unless @invoice.bank_id.nil?
+		unless @invoice.bank.nil?
 			# stroke_rectangle [0,200], 350,80
 			bounding_box([0,180], width: 350, height: 80, :pad => 2) do 
 			  fill_color "056CA1"
@@ -101,6 +101,8 @@ class InvoicePdf < Prawn::Document
 			  end  
 			end 
 		end
+
+		FiscalQr.draw(self, @invoice)
 
       	number_pages "#{title} ##{@invoice.invoice_number} | Generated from Aibes Billing System ver7.1", :start_count_at => 0, :page_filter => :all, :at => [bounds.right - 300, 8], :align => :right, :size => 7      
       	number_pages "A product of Dapsoft Solutions | <page> of <total>", :start_count_at => 0, :page_filter => :all, :at => [bounds.right - 200, 0], :align => :right, :size => 5.5 

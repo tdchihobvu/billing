@@ -9,7 +9,6 @@ class Users::SessionsController < Devise::SessionsController
     if default_module.nil?
       ConfigKey.create(name: 'Default Module', setting_category_id: 1)
     end
-    @device_setting = DeviceSetting.new
     super
   end
 
@@ -17,6 +16,8 @@ class Users::SessionsController < Devise::SessionsController
   def create
     super do |user|
       user.update_column(:must_change_password, true) if user.using_default_password?
+      # Lets the sign-in page show this company's colour and logo next time on this device.
+      cookies.signed.permanent[:last_tenant_id] = { value: user.tenant_id, httponly: true }
     end
   end
 

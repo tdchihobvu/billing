@@ -36,6 +36,9 @@
                    (["Delivery Note", delivery_note_invoices_path(id: inv, format: :pdf), { target: "_blank", rel: "noopener" }] unless inv.license),
                    ["Print slip (small printer)", receipt_invoices_path(id: inv)]].compact
           more << ["Fiscalise Invoice", fiscalise_invoices_path(id: inv)] if inv.is_proforma?
+          if !inv.is_proforma? && inv.fiscalised_at.nil? && can?("invoices.create")
+            more << ["Submit to ZIMRA", submit_to_zimra_invoice_path(inv), { button: true, method: :post, data: { turbo_confirm: "Send #{inv.invoice_number} to ZIMRA? A fiscalised invoice can only be reversed with a credit note." } }]
+          end
           more += [:divider, ["Trash", invoice_path(inv), { button: true, method: :delete, data: { turbo_confirm: "Move #{inv.invoice_number} to Inactive Invoices? It leaves the client's statement." } }]] if can?("invoices.delete")
         %>
         <% more.shift while more.first == :divider %>
@@ -71,6 +74,10 @@
         <div><small>Due</small><b><%= due&.strftime("%d %b %Y") %></b></div>
         <div><small><%= default_user_title %></small><b><%= inv.user&.fullname || inv.user_fullname %></b></div>
         <div><small>Document</small><b><%= inv.document.to_s.capitalize %></b></div>
+        <% if inv.fiscalised_at %>
+          <div><small>ZIMRA verification</small><b><%= link_to inv.fiscal_verification_code, inv.fiscal_qr_url, target: "_blank", rel: "noopener" %></b></div>
+          <div><small>Fiscal day / receipt</small><b><%= inv.fiscal_day_no %> / <%= inv.fdms_invoice_no %></b></div>
+        <% end %>
       </div>
 
       <div class="zwrap">

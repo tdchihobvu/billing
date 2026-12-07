@@ -152,11 +152,11 @@ module DesignHelper
 
   AUTH_FALLBACK_BRAND = "#a83a3f"
 
-  # Branding for signed-out pages. With a single company we can show its name, colour and logo;
-  # with several we can't know whose page this is, so it stays neutral.
+  # Branding for signed-out pages: the only company, or else the company last signed in on this device
+  # (remembered at sign-in); otherwise we can't know whose page this is, so it stays neutral.
   def auth_brand
     @auth_brand ||= begin
-      company = Tenant.count == 1 ? Tenant.first : nil
+      company = Tenant.count == 1 ? Tenant.first : Tenant.find_by(id: cookies.signed[:last_tenant_id])
       settings = company ? company.system_settings.joins(:config_key).pluck("config_keys.name", "system_settings.config_value").to_h : {}
       color = settings["Background Color"].to_s.strip
       file = File.basename(settings["Logo Path"].to_s)

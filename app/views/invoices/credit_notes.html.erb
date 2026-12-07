@@ -6,7 +6,7 @@
     <% if @credit_notes.any? %>
       <div class="zwrap">
         <table class="zt">
-          <thead><tr><th>Document No.</th><th>Date</th><th>Reference No.</th><th>Reason</th><th>User</th><th class="r">Total</th><th><span class="visually-hidden">Print</span></th></tr></thead>
+          <thead><tr><th>Document No.</th><th>Date</th><th>Reference No.</th><th>Reason</th><th>User</th><th class="r">Total</th><th>ZIMRA</th><th><span class="visually-hidden">Print</span></th></tr></thead>
           <tbody>
             <% @credit_notes.each do |credit_note| %>
               <tr>
@@ -16,6 +16,17 @@
                 <td><%= credit_note.reason %></td>
                 <td><%= credit_note.user&.firstname %></td>
                 <td class="r money"><%= number_to_currency(credit_note.invoice_amount, unit: "") %></td>
+                <td>
+                  <% if credit_note.fiscalised_at %>
+                    <%= link_to credit_note.fiscal_verification_code, credit_note.fiscal_qr_url, target: "_blank", rel: "noopener", title: "Verify on ZIMRA" %>
+                  <% elsif credit_note.invoice&.fiscalised_at.blank? %>
+                    <span class="muted">Invoice not sent to ZIMRA</span>
+                  <% elsif can?("invoices.credit_notes") %>
+                    <%= button_to submit_credit_note_to_zimra_invoices_path(id: credit_note), class: "b", form: { class: "button_to", data: { turbo_confirm: "Send credit note #{credit_note.document_number} to ZIMRA? This can't be undone." } } do %><i class="fas fa-paper-plane" aria-hidden="true"></i> Send to ZIMRA<% end %>
+                  <% else %>
+                    <span class="muted">Not sent</span>
+                  <% end %>
+                </td>
                 <td style="text-align:right"><%= link_to print_credit_note_invoices_url(id: credit_note), class: "b" do %><i class="fas fa-print" aria-hidden="true"></i> Print<% end %></td>
               </tr>
             <% end %>

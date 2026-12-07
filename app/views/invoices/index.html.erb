@@ -13,7 +13,7 @@
     <div class="acts">
       <%= link_to "Inactive Invoices", inactive_invoices_path, class: "b" %>
       <%= link_to "View receipts", receipts_path, class: "b" %>
-      <%= link_to (default_module == "licensing" ? license_invoices_path : new_invoice_path), class: "b main" do %><i class="fas fa-plus" aria-hidden="true"></i> New Invoice<% end %>
+      <%= link_to (default_module == "licensing" ? license_invoices_path : proforma_invoices_path), class: "b main" do %><i class="fas fa-plus" aria-hidden="true"></i> New Invoice<% end %>
     </div>
   </div>
 

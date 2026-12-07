@@ -1,0 +1,82 @@
+<%
+  state = @status&.dig("fiscalDayStatus")
+  day_no = @status&.dig("lastFiscalDayNo")
+  labels = { "FiscalDayOpened" => "Open", "FiscalDayClosed" => "Closed",
+             "FiscalDayCloseInitiated" => "Closing…", "FiscalDayCloseFailed" => "Close failed" }
+  # Only trust our own open time when it is for the day the device is on now.
+  opened = @last_opened if @last_opened && @last_opened.fiscal_day_no == day_no.to_s
+  hours_open = opened && ((Time.current - opened.created_at) / 3600).floor
+  near_limit = hours_open && @max_hours && hours_open >= @max_hours.to_i - 2
+  can_open = state == "FiscalDayClosed"
+  can_close = %w[FiscalDayOpened FiscalDayCloseFailed].include?(state)
+%>
+<div class="zpage">
+  <%= render "shared/zhead", title: "ZIMRA fiscal day", crumb: link_to("Sales / Invoices", invoices_path),
+             sub: "Invoices and credit notes can only be sent to ZIMRA while the day is open. Close the day at the end of trading; ZIMRA refuses receipts once a day has been open #{@max_hours || 24} hours." %>
+
+  <% if @device_error %>
+    <div class="znote err" role="alert"><span><i class="fas fa-exclamation-circle" aria-hidden="true"></i></span><div><b>Can't reach the RevMax device</b><%= @device_error %></div></div>
+  <% else %>
+    <div class="zstats">
+      <div class="box zstat <%= 'owe' unless state == 'FiscalDayOpened' %>">
+        <small>Fiscal day</small>
+        <b><%= labels.fetch(state, state.to_s.titleize) %></b>
+        <em>Day <%= day_no || "–" %></em>
+      </div>
+      <div class="box zstat <%= 'owe' if near_limit %>">
+        <small>Open for</small>
+        <b><%= state == "FiscalDayOpened" && hours_open ? "#{hours_open} h" : "–" %></b>
+        <em><%= opened ? "opened by #{opened.by}, #{opened.created_at.strftime('%d %b %Y, %H:%M')}" : (state == "FiscalDayOpened" ? "opened outside this app" : "not open") %></em>
+      </div>
+      <div class="box zstat">
+        <small>Last closed</small>
+        <b><%= @status["fiscalDayClosed"] ? Time.zone.parse(@status["fiscalDayClosed"]).strftime("%d %b, %H:%M") : "–" %></b>
+        <em><%= @status["lastReceiptGlobalNo"] ? "last receipt no. #{@status['lastReceiptGlobalNo']}" : "" %></em>
+      </div>
+    </div>
+
+    <% if near_limit && state == "FiscalDayOpened" %>
+      <div class="znote err" role="alert"><span><i class="fas fa-clock" aria-hidden="true"></i></span><div><b>Close the day soon</b>It has been open <%= hours_open %> hours. ZIMRA refuses receipts after <%= @max_hours %>.</div></div>
+    <% end %>
+    <% if state == "FiscalDayCloseFailed" %>
+      <div class="znote err" role="alert"><span><i class="fas fa-exclamation-circle" aria-hidden="true"></i></span><div>
+        <b>ZIMRA did not close day <%= day_no %>: <%= @status["fiscalDayClosingErrorCode"].to_s.titleize.presence || "no reason given" %></b>
+        Try closing again. If it keeps failing, ask Axis Solutions (RevMax support) to check the day's receipts. Receipts are still accepted meanwhile.
+      </div></div>
+    <% end %>
+
+    <section class="box" style="padding:16px; display:flex; gap:10px; flex-wrap:wrap">
+      <% if can_open %>
+        <%= button_to open_day_fiscal_days_path, class: "b main", form: { class: "button_to" } do %><i class="fas fa-door-open" aria-hidden="true"></i> Open fiscal day<% end %>
+      <% end %>
+      <% if can_close %>
+        <%= button_to close_day_fiscal_days_path, class: "b main", form: { class: "button_to", data: { turbo_confirm: "Close fiscal day #{day_no}? No more invoices can be sent to ZIMRA until a new day is opened." } } do %><i class="fas fa-door-closed" aria-hidden="true"></i> <%= state == "FiscalDayCloseFailed" ? "Try closing again" : "Close fiscal day" %><% end %>
+      <% end %>
+      <% unless can_open || can_close %><span class="muted">Nothing to do while the device is <%= labels.fetch(state, state.to_s).downcase %>. Refresh in a minute.</span><% end %>
+    </section>
+  <% end %>
+
+  <section class="box">
+    <h2 style="font-size:1rem; padding:14px 16px 0">Opened and closed</h2>
+    <% if @events.any? %>
+      <div class="zwrap">
+        <table class="zt">
+          <thead><tr><th>When</th><th>Action</th><th>Day</th><th>By</th><th>Result</th></tr></thead>
+          <tbody>
+            <% @events.each do |event| %>
+              <tr>
+                <td class="money"><%= event.created_at.strftime("%d %b %Y, %H:%M") %></td>
+                <td><%= event.action == "open" ? "Opened" : "Closed" %></td>
+                <td><%= event.fiscal_day_no || "–" %></td>
+                <td><%= event.by %></td>
+                <td><% if event.success %><span class="muted"><%= event.message %></span><% else %><b style="color:var(--late)">Refused:</b> <%= event.message %><% end %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% else %>
+      <%= zempty("Nothing recorded yet", "Each time the fiscal day is opened or closed it is listed here.") %>
+    <% end %>
+  </section>
+</div>

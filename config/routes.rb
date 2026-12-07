@@ -159,6 +159,12 @@ Rails.application.routes.draw do
     end
   end
   resources :payment_forms
+  resources :fiscal_days, only: :index do
+    collection do
+      post :open_day
+      post :close_day
+    end
+  end
   resources :invoices do
     collection do    
       get :print
@@ -181,12 +187,14 @@ Rails.application.routes.draw do
       get :void_invoice
       get :duplicate
       post :save_credit_note
+      post :submit_credit_note_to_zimra
       patch :save_fiscal_invoice
     end
     member do
       get :setoff
       post :setoff
-    end    
+      post :submit_to_zimra
+    end
   end
 
   resources :setting_categories
