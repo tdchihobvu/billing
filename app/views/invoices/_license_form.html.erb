@@ -29,7 +29,7 @@
       <div class="boxh"><h2>License Details</h2></div>
       <%= form.fields_for :license do |f| %>
         <div class="zgrid">
-          <div class="zfield"><%= f.label :license_category_id, "License Category", class: "req" %><%= f.select :license_category_id, LicenseCategory.all.collect { |a| [a.name, a.id] }, { prompt: "Select Category" }, { data: { action: "change->vehicle-picker#reload", vehicle_picker_target: "category" } } %></div>
+          <div class="zfield"><%= f.label :license_category_id, "License Category", class: "req" %><%= f.select :license_category_id, LicenseCategory.order(:name).collect { |a| [a.name, a.id, { data: { vehicle: a.vehicle? } }] }, { prompt: "Select Category" }, { data: { action: "change->vehicle-picker#reload", vehicle_picker_target: "category" } } %></div>
           <div class="zfield"><%= f.label :renewal_date, "Renewal Date" %><%= f.date_field :renewal_date %></div>
           <div class="zfield"><%= f.label :amount, "Invoice Amount", class: "req" %><%= f.text_field :amount, inputmode: "decimal" %></div>
           <div class="zfield"><%= f.label :quantity, "No. of Licenses" %><%= f.text_field :quantity, inputmode: "numeric", data: { vehicle_picker_target: "quantity" } %></div>
@@ -47,8 +47,8 @@
       <% end %>
     </section>
 
-    <section class="zsect">
-      <div class="boxh"><h2>Vehicles</h2><span>For licences that cover buses, kombis and other vehicles</span></div>
+    <section class="zsect" data-vehicle-picker-target="section" <%= "hidden" unless invoice.license&.license_category&.vehicle? %>>
+      <div class="boxh"><h2>Vehicles</h2><span>Tick the vehicles this Vehicle License covers</span></div>
       <% picker_src = (license_vehicles_invoices_path(client_id: invoice.client_id, license_id: invoice.license&.id, category_id: invoice.license&.license_category_id) if invoice.client_id) %>
       <%= turbo_frame_tag "license_vehicles", src: picker_src do %>
         <div class="zvehbox"><p class="zvehnote"><%= invoice.client_id ? "Loading the client's vehicles..." : "Choose the client to see their vehicles." %></p></div>

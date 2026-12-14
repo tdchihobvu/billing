@@ -27,7 +27,7 @@
                     <span class="muted">Not sent</span>
                   <% end %>
                 </td>
-                <td style="text-align:right"><%= link_to print_credit_note_invoices_url(id: credit_note), class: "b" do %><i class="fas fa-print" aria-hidden="true"></i> Print<% end %></td>
+                <td style="text-align:right"><%= link_to print_credit_note_invoices_url(id: credit_note), class: "b", target: "_blank", rel: "noopener" do %><i class="fas fa-print" aria-hidden="true"></i> Print<% end %></td>
               </tr>
             <% end %>
           </tbody>

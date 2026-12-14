@@ -7,7 +7,7 @@
     </div>
     <div class="acts">
       <%= link_to "All Receipts", receipts_path, class: "b" %>
-      <%= link_to print_receipts_path(id: r), class: "b" do %><i class="fas fa-print" aria-hidden="true"></i> Print<% end %>
+      <%= link_to print_receipts_path(id: r), class: "b", target: "_blank", rel: "noopener" do %><i class="fas fa-print" aria-hidden="true"></i> Print<% end %>
       <% unless r.deleted? %>
         <%= link_to r, class: "b danger", data: { turbo_method: :delete, turbo_confirm: "Void receipt #{r.reference_number}? The payment comes off #{r.invoice ? r.invoice.invoice_number : 'the client account'} and the statement." } do %><i class="fas fa-times" aria-hidden="true"></i> Void<% end %>
       <% end %>
@@ -31,13 +31,13 @@
       </div>
       <div class="zfacts">
         <div><small>Transaction Date</small><b><%= r.transaction_date.strftime("%d %b %Y") %></b></div>
-        <div><small>Payment Form</small><b><%= r.payment_form&.name %></b></div>
+        <div><small>Payment Form</small><b><%= r.payment_method_with_bank %></b></div>
         <div><small>Transaction By</small><b><%= r.user&.user_fullname || r.user_fullname %></b></div>
         <div><small>Rate</small><b><%= r.rate %></b></div>
       </div>
       <div class="zdetails" style="padding:0">
         <div><small class="muted">Invoice</small><div><b><%= r.invoice ? link_to(r.invoice.invoice_number, r.invoice) : "On account" %></b></div></div>
-        <div><small class="muted">Description</small><div><b><%= r.description.presence || "None" %></b></div></div>
+        <div><small class="muted">Payment of</small><div><b><%= r.description.presence || "None" %></b></div></div>
         <% if r.invoice && r.invoice.discount_amount.to_d.positive? %>
           <div><small class="muted">Invoice discount</small><div><b><%= number_with_precision(r.invoice.discount_amount, precision: 2, delimiter: ",") %></b></div></div>
         <% end %>

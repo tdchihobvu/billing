@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_07_150000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_14_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -652,6 +652,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_07_150000) do
     t.decimal "converted_rate", precision: 12, scale: 5, default: "0.0"
     t.string "receipt_type", default: "Payment"
     t.string "reason"
+    t.string "client_bank"
     t.index ["client_id"], name: "index_receipts_on_client_id"
     t.index ["currency_id"], name: "index_receipts_on_currency_id"
     t.index ["device_id", "source_reference"], name: "unique_source_reference_per_device", unique: true

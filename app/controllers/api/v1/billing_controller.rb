@@ -83,7 +83,8 @@ module Api
         # validate name 
         puts "#{params[:name]}"
         # check if the client already exists
-        unless Client.exists?(name: params[:name])
+        existing = phone_client(params[:name])
+        unless existing
           @client = Client.new
           @industry = Industry.find_by_name_ignoring_case(params[:industry])
           @client_type = ClientType.find_by_name_ignoring_case(params[:clientType])
@@ -94,16 +95,14 @@ module Api
             @client.client_type_id = @client_type.id
           end
           if @industry.nil?
-            other = Industry.find_by(name: 'Other')
-            @industry = other
-            # render json: {status: "ERROR", message: "Industry is invalid"}, status: :unprocessable_entity
-            # return
-            @client.industry_id = @other.id
+            # An industry the office doesn't have goes under "Other" (this used to crash: @other was never set).
+            @industry = Industry.find_by_name_ignoring_case('Other') || Industry.order(:id).first
+            @client.industry_id = @industry&.id
           else
             @client.industry_id = @industry.id
           end
           @client.tenant_id = tenant.id
-          @client.name = params[:name]
+          @client.name = params[:name].to_s.squish
           @client.address_1 = params[:address]
           @client.location = params[:location]
           @client.city = params[:city]
@@ -123,7 +122,8 @@ module Api
             @client.client_account_number = last.client_account_number.next
           end
           if @client.save
-            render json: {status: "SUCCESS", message: "Client saved successfully"}, status: :ok
+            # The phone moves its offline invoices and receipts onto this account number.
+            render json: {status: "SUCCESS", message: "Client saved successfully", client_account_number: @client.client_account_number}, status: :ok
           else
             errors = []
             @client.errors.each do |e|
@@ -132,7 +132,7 @@ module Api
             render json: {status: :unprocessable_entity, message: "#{errors}"}, status: :unprocessable_entity
           end
         else
-          render json: {status: "ERROR", message: "Client already exists!"}, status: :unprocessable_entity
+          render json: {status: "ERROR", message: "Client already exists!", client_account_number: existing.client_account_number}, status: :unprocessable_entity
         end
       end
 
@@ -228,8 +228,7 @@ module Api
           unless @shift.nil?
             # check if the shift is open
               # check if the client exists
-              if Client.exists?(name: params[:clientName], tenant_id: current_device.tenant_id)
-                @client = Client.find_by_name_ignoring_case(params[:clientName], tenant_id: current_device.tenant_id)
+              if (@client = phone_client(params[:clientName], params[:clientAccountNo]))
                 @currency = Currency.find_by_name_ignoring_case(params[:invoiceCurrency])
                 unless current_user.nil?
                   unless Invoice.exists?(tenant_id: current_device.tenant_id, client_id: @client.id, source_reference: params[:invoiceReference])
@@ -281,6 +280,7 @@ module Api
                         amount: params[:amountDue].to_f,
                         special_days: params[:days]
                       )
+                      attach_vehicles(license, @client)
                     end
 
                     render json: { status: "SUCCESS" }
@@ -323,8 +323,7 @@ module Api
                 n_shift.start_shift_synced = true
                 if n_shift.save 
                   # check if the client exists
-                  if Client.exists?(name: params[:clientName], tenant_id: current_device.tenant_id)
-                    @client = Client.find_by_name_ignoring_case(params[:clientName], tenant_id: current_device.tenant_id)
+                  if (@client = phone_client(params[:clientName], params[:clientAccountNo]))
                     @currency = Currency.find_by_name_ignoring_case(params[:invoiceCurrency])
                     unless current_user.nil?
                       unless Invoice.exists?(tenant_id: current_device.tenant_id, client_id: @client.id, source_reference: params[:invoiceReference])
@@ -586,7 +585,7 @@ module Api
 
 		  def customers_list
 
-	      @clients = tenant.clients
+	      @clients = tenant.clients.includes(:branches, :vehicles)
 	      render json: @clients, each_serializer: ClientSerializer, root: false
 		  end
 
@@ -691,6 +690,31 @@ def license_summary(client, license)
                 vehicles: vehicles)
 end
 
+      # The client an upload from the phone is for: by the office's account number when the phone
+      # has it, else by name ignoring case and spacing. Exact-name matching refused invoices and
+      # receipts for "Chicken Inn" when the office had "CHICKEN INN", or the phone a trailing space.
+      def phone_client(name, account_number = nil)
+        clients = Client.where(tenant_id: current_device.tenant_id)
+        account = account_number.to_s.strip
+        (account.present? && clients.find_by(client_account_number: account)) ||
+          clients.where("LOWER(REGEXP_REPLACE(TRIM(clients.name), '\\s+', ' ', 'g')) = ?", name.to_s.squish.downcase).order(:id).first
+      end
+
+      # A Vehicle License from the phone names its vehicles by registration ("vehicles": ["ABX 8409"]).
+      # Registrations not yet on file are added to the client; one licence per vehicle, as on the website.
+      def attach_vehicles(license, client)
+        # "ABX8409" and "ABX 8409" are one plate: compared without spaces.
+        regs = Array(params[:vehicles]).map { |r| r.to_s.upcase.squish }.compact_blank.uniq { |r| r.delete(" ") }
+        return if regs.empty? || !license.license_category&.vehicle?
+
+        vehicles = regs.map do |reg|
+          client.vehicles.find_by("REPLACE(registration_number, ' ', '') = ?", reg.delete(" ")) ||
+            client.vehicles.create!(tenant_id: client.tenant_id, registration_number: reg)
+        end
+        license.vehicles = vehicles
+        license.update!(quantity: vehicles.size)
+      end
+
       def branch_params
         source = params[:branch].respond_to?(:permit) ? params[:branch] : params
         permitted = source.permit(
@@ -715,10 +739,7 @@ end
       def create_receipt
         return render_error("Please log in", :unauthorized) if current_user.nil?
 
-        @client = Client.find_by(
-          name: params[:clientName],
-          tenant_id: current_device.tenant_id
-        )
+        @client = phone_client(params[:clientName], params[:clientAccountNo])
 
         return render_error(
           "Client record could not be found",
@@ -774,6 +795,8 @@ end
         receipt.client_id = @client.id
         receipt.currency_id = @currency.id
         receipt.payment_form_id = @payment_form.id unless @payment_form.nil?
+        # The client's bank, for a transfer or swipe ("Transfer from CBZ"); kept only when it applies.
+        receipt.client_bank = params[:clientBank].to_s.squish.presence if @payment_form&.needs_bank?
         receipt.amount = params[:amountPaid].to_d
         receipt.user_id = current_user.id
         receipt.transaction_date = params[:transactionDateTime].to_date

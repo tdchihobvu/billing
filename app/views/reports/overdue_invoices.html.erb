@@ -6,7 +6,7 @@
 <div class="zpage">
   <%= render "shared/zhead", title: "Overdue invoices", crumb: link_to("Reports", reports_path),
              sub: "Unpaid invoices past their due date, as at #{Date.current.strftime('%d %b %Y')}. Invoices with no due date fall due #{pluralize(invoice_validity, 'day')} after they are raised.",
-             actions: link_to("Download Excel", overdue_invoices_reports_path(request.query_parameters.merge(format: :xlsx)), data: { turbo: false }, class: "b main") %>
+             actions: render("export_columns", columns: overdue_columns, url: overdue_invoices_reports_path(request.query_parameters.except("columns").merge(format: :xlsx)), key: "overdue", label: "Download Excel") %>
 
   <div class="zstats">
     <div class="zstat"><small>Overdue invoices</small><b><%= number_with_delimiter(@count) %></b></div>
@@ -52,7 +52,7 @@
               <tr>
                 <td class="zvn"><%= link_to invoice.invoice_number, invoice, class: "zno" %><small><%= invoice.document.to_s.capitalize %></small></td>
                 <td class="money"><%= invoice.invoice_date&.strftime("%d %b %Y") %></td>
-                <td class="zvn"><b style="font-weight:500"><%= invoice.client&.name %></b><small><%= invoice.user&.fullname || invoice.user_fullname %></small></td>
+                <td class="zvn"><b style="font-weight:500"><%= invoice.client&.name %></b><small><%= client_address(invoice.client).presence || "No address on file" %></small><small><%= invoice.user&.fullname || invoice.user_fullname %></small></td>
                 <td class="money"><%= due&.strftime("%d %b %Y") %></td>
                 <td><%= zage(days) %></td>
                 <td class="r money"><span class="cur"><%= invoice.currency.name %></span> <%= number_with_precision(invoice.invoice_total.to_d.round(2), precision: 2, delimiter: ",") %></td>

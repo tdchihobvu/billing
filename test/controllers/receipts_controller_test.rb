@@ -23,6 +23,15 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to receipt_url(Receipt.last)
   end
 
+  test "the receipt form asks for the client's bank on transfers and swipes" do
+    payment_forms(:two).update!(name: "Transfer")
+    get edit_receipt_url(@receipt)
+
+    assert_select "[data-controller=receipt-form]"
+    assert_select "option[data-needs-bank=true]", text: "Transfer"
+    assert_select "[data-receipt-form-target=field] input[name='receipt[client_bank]'][list=client-banks]"
+  end
+
   test "should show receipt" do
     get receipt_url(@receipt)
     assert_response :success

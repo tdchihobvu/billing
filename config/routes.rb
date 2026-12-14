@@ -224,6 +224,8 @@ Rails.application.routes.draw do
   end
   resources :industries
   resources :client_types
+  # Users can't delete their own login (Devise's "Cancel my account"); admins manage users.
+  delete "users", to: redirect("/users/edit", status: 303)
   devise_for :users, controllers: {
     sessions: 'users/sessions',
     passwords: 'users/passwords'

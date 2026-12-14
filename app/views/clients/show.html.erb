@@ -141,7 +141,7 @@
             <% list.each do |receipt| %>
               <tr><td><%= link_to receipt.reference_number, receipt, class: "zno" %></td><td><%= receipt.transaction_date.strftime("%d %b %Y") %></td><td><%= receipt.description %></td><td><%= receipt.payment_form&.name %></td>
                 <td class="r"><%= zmoney(receipt.amount, receipt.currency&.name) %></td><td class="r money"><%= receipt.rate %></td>
-                <td class="r"><%= link_to receipt, class: "b ghost", title: "Print Receipt", "aria-label": "Print Receipt #{receipt.reference_number}" do %><i class="fas fa-print" aria-hidden="true"></i><% end %></td></tr>
+                <td class="r"><%= link_to print_receipts_path(id: receipt), class: "b ghost", target: "_blank", rel: "noopener", title: "Print Receipt", "aria-label": "Print Receipt #{receipt.reference_number}" do %><i class="fas fa-print" aria-hidden="true"></i><% end %></td></tr>
             <% end %>
           </tbody>
         </table></div>

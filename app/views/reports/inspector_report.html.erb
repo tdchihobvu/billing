@@ -70,7 +70,7 @@
                 <tr class="<%= 'zmuted' if rec.void? %>">
                   <td class="money"><%= date&.strftime("%d %b %Y") %></td>
                   <td class="zdoc-cell"><span class="ztag info">Invoice</span><%= link_to rec.invoice_number, rec, class: "zno" %></td>
-                  <td class="zvn"><b><%= rec.client&.name %></b><% unless @inspector %><small><%= rec.user&.fullname || rec.user_fullname %></small><% end %></td>
+                  <td class="zvn"><b><%= rec.client&.name %></b><small><%= client_address(rec.client) %></small><% unless @inspector %><small><%= rec.user&.fullname || rec.user_fullname %></small><% end %></td>
                   <td>
                     <% items.first(3).each do |item| %>
                       <div><%= item.quantity.to_i %> × <%= item.description %> <span class="muted">@ <%= money.(item.unit_price) %></span></div>
@@ -94,7 +94,7 @@
                 <tr>
                   <td class="money"><%= date.strftime("%d %b %Y") %></td>
                   <td class="zdoc-cell"><span class="ztag paid"><%= rec.receipt_type.present? && !rec.payment? ? rec.receipt_type.humanize : "Receipt" %></span><%= link_to rec.reference_number, rec, class: "zno" %></td>
-                  <td class="zvn"><b><%= rec.client&.name %></b><% unless @inspector %><small><%= rec.user&.fullname || rec.user_fullname %></small><% end %></td>
+                  <td class="zvn"><b><%= rec.client&.name %></b><small><%= client_address(rec.client) %></small><% unless @inspector %><small><%= rec.user&.fullname || rec.user_fullname %></small><% end %></td>
                   <td>
                     <div><%= rec.payment_form&.name %></div>
                     <% inv_no = rec.invoice&.invoice_number || rec.invoice_reference %>

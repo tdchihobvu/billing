@@ -96,6 +96,19 @@ class Invoice < ApplicationRecord
     "#{self.invoice_number} (Bal #{self.currency.symbol} #{sprintf("%0.02f", self.invoice_balance)})"
   end
 
+  # What a receipt against this invoice is paying for, e.g.
+  # "Background Music licence (Annually), 05 Sep 2025 to 05 Sep 2026 - invoice ZM01639".
+  def payment_of
+    what = if license&.license_category
+             option = license.license_option&.name
+             period = license.long_period if license.renewal_date && license.expiry_date
+             ["#{license.license_category.name} licence#{" (#{option})" if option.present?}", period].compact.join(", ")
+           else
+             invoice_items.map(&:description).compact_blank.uniq.join("; ").presence || invoice_category&.name
+           end
+    [what.presence, "invoice #{invoice_number}"].compact.join(" - ")
+  end
+
   def sub_total
     license_value(:amount) { invoice_items.active.sum(&:net_total) }
   end

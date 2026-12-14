@@ -74,11 +74,6 @@ module ApplicationHelper
 		end
 	end
 
-	def attach_invoice_to_receipt
-		'NO'
-		tenant_setting('Attach Invoice to Receipt')
-	end
-
 	def default_user_title
 		'User'
 		tenant_setting('System Users Title')

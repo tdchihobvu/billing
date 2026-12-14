@@ -102,11 +102,11 @@ wb.add_worksheet(name: "Report") do |sheet|
   if inspectors.empty?
     sheet.add_row ["No invoices or receipts in this period."], style: s_sub
   else
-    sheet.add_row [title, "Date", "Type", "Number", "Client", "Details", "Currency", "Invoiced", "Received",
+    sheet.add_row [title, "Date", "Type", "Number", "Client", "Client address", "Details", "Currency", "Invoiced", "Received",
                    "Invoice balance", "Payment method", "Status"], style: s_head
     header_row = sheet.rows.size
     last_data_row = header_row
-    types = [:string] * 7 + [:float, :float, :float, :string, :string]
+    types = [:string] * 8 + [:float, :float, :float, :string, :string]
 
     inspectors.each do |name|
       entries = invoices_by_user.fetch(name, []).map { |i| [i.invoice_date, 0, i] } +
@@ -116,20 +116,20 @@ wb.add_worksheet(name: "Report") do |sheet|
       entries.each do |_, _, rec|
         if rec.is_a?(Invoice)
           style = if rec.void?
-                    [s_void] * 5 + [s_voidw, s_void, s_voidm, s_voidm, s_voidm, s_void, s_void]
+                    [s_void] * 6 + [s_voidw, s_void, s_voidm, s_voidm, s_voidm, s_void, s_void]
                   else
-                    [s_text, s_text, s_inv, s_text, s_text, s_wrap, s_text, s_money, s_money, s_money, s_text, s_text]
+                    [s_text, s_text, s_inv, s_text, s_text, s_wrap, s_wrap, s_text, s_money, s_money, s_money, s_text, s_text]
                   end
-          sheet.add_row [name, rec.invoice_date&.strftime("%d/%m/%Y"), "Invoice", rec.invoice_number, rec.client&.name,
+          sheet.add_row [name, rec.invoice_date&.strftime("%d/%m/%Y"), "Invoice", rec.invoice_number, rec.client&.name, client_address(rec.client),
                          invoice_details.(rec), rec.currency.name, money.(rec.invoice_total), nil, money.(balance_of.(rec)),
                          nil, rec.status&.humanize],
                         types: types, style: style
         else
           kind = rec.receipt_type.present? && !rec.payment? ? "Receipt (#{rec.receipt_type.humanize})" : "Receipt"
-          sheet.add_row [name, rec.transaction_date.strftime("%d/%m/%Y"), kind, rec.reference_number, rec.client&.name,
+          sheet.add_row [name, rec.transaction_date.strftime("%d/%m/%Y"), kind, rec.reference_number, rec.client&.name, client_address(rec.client),
                          receipt_details.(rec), rec.currency.name, nil, money.(rec.amount), nil, rec.payment_form&.name, "Issued"],
                         types: types,
-                        style: [s_text, s_text, s_rec, s_text, s_text, s_wrap, s_text, s_money, s_money, s_money, s_text, s_text]
+                        style: [s_text, s_text, s_rec, s_text, s_text, s_wrap, s_wrap, s_text, s_money, s_money, s_money, s_text, s_text]
         end
       end
 
@@ -139,62 +139,62 @@ wb.add_worksheet(name: "Report") do |sheet|
         ci = invs.select { |i| i.currency.name == cur }
         inv_amt = ci.sum { |i| i.invoice_total.to_d }
         rec_amt = recs.select { |r| r.currency.name == cur }.sum { |r| r.amount.to_d }
-        sheet.add_row ["#{name} total", nil, nil, nil, nil, nil, cur, money.(inv_amt), money.(rec_amt),
+        sheet.add_row ["#{name} total", nil, nil, nil, nil, nil, nil, cur, money.(inv_amt), money.(rec_amt),
                        money.(ci.sum { |i| balance_of.(i) }), nil, nil],
-                      style: [s_total] * 7 + [s_totmon, s_totmon, s_totmon, s_total, s_total]
+                      style: [s_total] * 8 + [s_totmon, s_totmon, s_totmon, s_total, s_total]
       end
       last_data_row = sheet.rows.size
       sheet.add_row []
     end
 
-    sheet.auto_filter = "A#{header_row}:L#{last_data_row}"
+    sheet.auto_filter = "A#{header_row}:M#{last_data_row}"
   end
 
-  sheet.column_widths 24, 11, 16, 14, 30, 48, 9, 14, 14, 14, 16, 12
+  sheet.column_widths 24, 11, 16, 14, 30, 34, 48, 9, 14, 14, 14, 16, 12
 end
 
 # ------------------------------------------------------------ Sheet 2: invoices
 wb.add_worksheet(name: "Invoices") do |sheet|
-  sheet.add_row [title, "Date", "Invoice No.", "Client", "Billed for", "Description", "Currency", "Subtotal", "VAT", "Total",
+  sheet.add_row [title, "Date", "Invoice No.", "Client", "Client address", "Billed for", "Description", "Currency", "Subtotal", "VAT", "Total",
                  "Paid", "Balance", "Due date", "Status"], style: s_head
   @invoices.sort_by { |i| [inspector_of.(i), i.invoice_date || Date.new(1900), i.invoice_number.to_s] }.each do |i|
     items = (items_of.(i).map(&item_line) + [i.license&.expiry_date && "Valid #{i.license.renewal_date&.strftime("%d/%m/%Y")} to #{i.license.expiry_date.strftime("%d/%m/%Y")}"]).compact.join("\n")
-    sheet.add_row [inspector_of.(i), i.invoice_date&.strftime("%d/%m/%Y"), i.invoice_number, i.client&.name, items, i.description,
+    sheet.add_row [inspector_of.(i), i.invoice_date&.strftime("%d/%m/%Y"), i.invoice_number, i.client&.name, client_address(i.client), items, i.description,
                    i.currency.name, money.(i.subtotal), money.(i.vat_amount), money.(i.invoice_total), money.(i.amount_paid),
                    money.(balance_of.(i)), i.due_date&.strftime("%d/%m/%Y"), i.status&.humanize],
-                  types: [:string] * 7 + [:float] * 5 + [:string, :string],
-                  style: (i.void? ? [s_void] * 4 + [s_voidw, s_voidw, s_void] + [s_voidm] * 5 + [s_void] * 2
-                                  : [s_text] * 4 + [s_wrap, s_wrap, s_text] + [s_money] * 5 + [s_text] * 2)
+                  types: [:string] * 8 + [:float] * 5 + [:string, :string],
+                  style: (i.void? ? [s_void] * 4 + [s_voidw, s_voidw, s_voidw, s_void] + [s_voidm] * 5 + [s_void] * 2
+                                  : [s_text] * 4 + [s_wrap, s_wrap, s_wrap, s_text] + [s_money] * 5 + [s_text] * 2)
   end
   @invoices.select(&counts).group_by { |i| i.currency.name }.sort.each do |cur, list|
-    sheet.add_row ["Total (#{list.size})", nil, nil, nil, nil, nil, cur, money.(list.sum { |i| i.subtotal.to_d }),
+    sheet.add_row ["Total (#{list.size})", nil, nil, nil, nil, nil, nil, cur, money.(list.sum { |i| i.subtotal.to_d }),
                    money.(list.sum { |i| i.vat_amount.to_d }), money.(list.sum { |i| i.invoice_total.to_d }),
                    money.(list.sum { |i| i.amount_paid.to_d }), money.(list.sum { |i| balance_of.(i) }), nil, nil],
-                  style: [s_total] * 7 + [s_totmon] * 5 + [s_total] * 2
+                  style: [s_total] * 8 + [s_totmon] * 5 + [s_total] * 2
   end
-  sheet.auto_filter = "A1:N1"
+  sheet.auto_filter = "A1:O1"
   sheet.sheet_view.pane { |p| p.top_left_cell = "A2"; p.state = :frozen; p.y_split = 1 }
-  sheet.column_widths 24, 11, 14, 30, 40, 26, 9, 13, 12, 13, 13, 13, 11, 12
+  sheet.column_widths 24, 11, 14, 30, 34, 40, 26, 9, 13, 12, 13, 13, 13, 11, 12
 end
 
 # ------------------------------------------------------------ Sheet 3: receipts
 wb.add_worksheet(name: "Receipts") do |sheet|
-  sheet.add_row [title, "Date", "Receipt No.", "Type", "Client", "Invoice No.", "Description", "Currency", "Amount",
+  sheet.add_row [title, "Date", "Receipt No.", "Type", "Client", "Client address", "Invoice No.", "Description", "Currency", "Amount",
                  "Payment method", "Source"], style: s_head
   @receipts.sort_by { |r| [inspector_of.(r), r.transaction_date, r.reference_number.to_s] }.each do |r|
     sheet.add_row [inspector_of.(r), r.transaction_date.strftime("%d/%m/%Y"), r.reference_number, r.receipt_type&.humanize || "Payment",
-                   r.client&.name, r.invoice&.invoice_number || r.invoice_reference, [r.description, r.reason].compact_blank.join("\n"),
-                   r.currency.name, money.(r.amount), r.payment_form&.name, r.transaction_source],
-                  types: [:string] * 8 + [:float, :string, :string],
-                  style: [s_text] * 6 + [s_wrap, s_text, s_money, s_text, s_text]
+                   r.client&.name, client_address(r.client), r.invoice&.invoice_number || r.invoice_reference, [r.description, r.reason].compact_blank.join("\n"),
+                   r.currency.name, money.(r.amount), r.payment_method_with_bank, r.transaction_source],
+                  types: [:string] * 9 + [:float, :string, :string],
+                  style: [s_text] * 5 + [s_wrap, s_text, s_wrap, s_text, s_money, s_text, s_text]
   end
   @receipts.group_by { |r| r.currency.name }.sort.each do |cur, list|
-    sheet.add_row ["Total (#{list.size})", nil, nil, nil, nil, nil, nil, cur, money.(list.sum { |r| r.amount.to_d }), nil, nil],
-                  style: [s_total] * 8 + [s_totmon, s_total, s_total]
+    sheet.add_row ["Total (#{list.size})", nil, nil, nil, nil, nil, nil, nil, cur, money.(list.sum { |r| r.amount.to_d }), nil, nil],
+                  style: [s_total] * 9 + [s_totmon, s_total, s_total]
   end
-  sheet.auto_filter = "A1:K1"
+  sheet.auto_filter = "A1:L1"
   sheet.sheet_view.pane { |p| p.top_left_cell = "A2"; p.state = :frozen; p.y_split = 1 }
-  sheet.column_widths 24, 11, 14, 11, 30, 14, 30, 9, 14, 16, 16
+  sheet.column_widths 24, 11, 14, 11, 30, 34, 14, 30, 9, 14, 16, 16
 end
 
 # ------------------------------------------------------- Sheet 4: invoice items

@@ -19,6 +19,12 @@ application.register("modal", ModalController)
 import RemovalsController from "./removals_controller"
 application.register("removals", RemovalsController)
 
+import ReceiptFormController from "./receipt_form_controller"
+application.register("receipt-form", ReceiptFormController)
+
+import ReportColumnsController from "./report_columns_controller"
+application.register("report-columns", ReportColumnsController)
+
 import ZmenuController from "./zmenu_controller"
 application.register("zmenu", ZmenuController)
 

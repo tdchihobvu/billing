@@ -3,10 +3,17 @@ import { Controller } from "@hotwired/stimulus"
 // Licence invoice form: loads the chosen client's vehicles as tick boxes, and keeps
 // "No. of Licenses" equal to the number of vehicles ticked (one licence per vehicle).
 export default class extends Controller {
-  static targets = ["client", "category", "quantity", "counter"]
+  static targets = ["client", "category", "quantity", "counter", "section"]
   static values = { url: String, license: String }
 
+  // The Vehicles section is only for the Vehicle License category.
+  showSection() {
+    if (!this.hasSectionTarget || !this.hasCategoryTarget) return
+    this.sectionTarget.hidden = this.categoryTarget.selectedOptions[0]?.dataset.vehicle !== "true"
+  }
+
   reload() {
+    this.showSection()
     const frame = document.getElementById("license_vehicles")
     if (!frame) return
     const client = this.hasClientTarget ? this.clientTarget.value : ""

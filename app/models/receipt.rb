@@ -10,6 +10,7 @@ class Receipt < ApplicationRecord
   belongs_to :invoice, optional: true
 
   before_validation :populate_exchange_rate
+  before_validation -> { self.description = invoice.payment_of if description.blank? && invoice }
   validates :reference_number, uniqueness: true
   validates :source_reference, uniqueness: { scope: :device_id, message: "Source reference is already taken!" }, presence: true
   validates :client_id, :transaction_date, :currency_id, :payment_form_id, :reference_number, :amount, :rate, :description, presence: true
@@ -18,6 +19,8 @@ class Receipt < ApplicationRecord
   validate :invoice_required_when_setting_enabled
   validate :transaction_date_cannot_be_in_future
   validate :reason_required_for_non_payment
+  # Phones have no bank field yet, and old receipts never had one, so only new or changed office receipts are held to it.
+  validate :client_bank_named_for_transfer_or_swipe, if: -> { device_id.nil? && (new_record? || will_save_change_to_payment_form_id? || will_save_change_to_client_bank?) }
   validate :invoice_belongs_to_client, if: -> { new_record? || will_save_change_to_invoice_id? || will_save_change_to_client_id? }
 
   enum :receipt_type, {
@@ -81,6 +84,11 @@ class Receipt < ApplicationRecord
 
   def payment_method
     payment_form.name
+  end
+
+  # For people to read: "Transfer from CBZ". payment_method stays bare for the phone app.
+  def payment_method_with_bank
+    [payment_form&.name, client_bank.presence].compact.join(" from ")
   end
 
   def amount_paid
@@ -221,6 +229,15 @@ class Receipt < ApplicationRecord
     return if invoice_id.blank? || invoice.nil?
 
     errors.add(:invoice, "belongs to another client. Choose one of #{client&.name}'s invoices") if invoice.client_id != client_id
+  end
+
+  def client_bank_named_for_transfer_or_swipe
+    self.client_bank = client_bank.to_s.squish.presence
+    if payment_form&.needs_bank?
+      errors.add(:client_bank, "must be given for a #{payment_form.name.downcase}: ask the client which bank they paid from") if client_bank.blank?
+    else
+      self.client_bank = nil # a bank only means something for a transfer or swipe
+    end
   end
 
   def invoice_required_when_setting_enabled

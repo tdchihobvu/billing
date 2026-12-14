@@ -178,6 +178,6 @@ class ReceiptsController < ApplicationController
 
     # Only allow a list of trusted parameters through.
     def receipt_params
-      params.require(:receipt).permit(:client_id, :currency_id, :payment_form_id, :user_id, :transaction_date, :reference_number, :amount, :rate, :description, :deleted, :invoice_id, :transaction_source)
+      params.require(:receipt).permit(:client_id, :currency_id, :payment_form_id, :user_id, :transaction_date, :reference_number, :amount, :rate, :description, :deleted, :invoice_id, :transaction_source, :client_bank)
     end
 end

@@ -23,6 +23,25 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to invoice_url(Invoice.last)
   end
 
+  test "vehicles are kept only on a Vehicle License" do
+    license = @invoice.license
+    vehicle = Vehicle.create!(tenant_id: @invoice.tenant_id, client_id: @invoice.client_id, registration_number: "ABX 8409")
+    vehicles_cat = LicenseCategory.create!(name: "Vehicle License")
+    music_cat = license_categories(:one)
+    send_with = ->(category) {
+      patch invoice_url(@invoice), params: { vehicle_ids: [vehicle.id],
+        invoice: { client_id: @invoice.client_id, license_attributes: { id: license.id, license_category_id: category.id, amount: 100 } } }
+    }
+
+    send_with.(vehicles_cat)
+    assert_equal [vehicle.id], license.reload.vehicle_ids
+
+    send_with.(music_cat)
+    assert_empty license.reload.vehicle_ids
+    assert vehicles_cat.vehicle?
+    assert_not music_cat.vehicle?
+  end
+
   test "should show invoice" do
     get invoice_url(@invoice)
     assert_response :success

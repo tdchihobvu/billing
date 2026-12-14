@@ -738,6 +738,8 @@ class InvoicesController < ApplicationController
     # Vehicles ticked on the licence invoice form, limited to the client's own vehicles.
     # nil when the form had no vehicle list (nothing to change).
     def picked_vehicle_ids
+      category_id = params.dig(:invoice, :license_attributes, :license_category_id)
+      return [] if category_id.present? && !LicenseCategory.find_by(id: category_id)&.vehicle? # only a Vehicle License carries vehicles
       return nil unless params.key?(:vehicle_ids)
       client = tenant.clients.find_by(id: params.dig(:invoice, :client_id))
       return [] unless client

@@ -164,6 +164,122 @@ class IssueFixesApiTest < ActionDispatch::IntegrationTest
     assert_equal "Valid", response.parsed_body.first["license_status"]
   end
 
+  test "the client list tells the phone each client's active branches" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    Branch.where(client_id: @client.id).delete_all
+    @client.branches.create!(tenant_id: @client.tenant_id, name: "Eastlea", address_1: "1 Main", location: "Eastlea",
+                             license_category: license_categories(:one), license_option: license_options(:one))
+    @client.branches.create!(tenant_id: @client.tenant_id, name: "Closed shop", address_1: "2 Main", location: "CBD",
+                             license_category: license_categories(:one), license_option: license_options(:one), active: false)
+    get customers_list_api_v1_billing_index_url, headers: @headers
+
+    assert_response :success
+    row = response.parsed_body.find { |c| c["client_account_number"] == @client.client_account_number }
+    assert_equal ["Eastlea"], row["branch_names"]
+  end
+
+  test "a Vehicle License from the phone covers the vehicles it names, adding new ones" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    known = @client.vehicles.create!(tenant_id: @client.tenant_id, registration_number: "ABX 8409")
+    category = LicenseCategory.create!(name: "Vehicle License")
+    shift = shifts(:one)
+    shift.update_columns(shift_id: "SHIFT-VEH", tenant_id: tenants(:one).id)
+    unless ConfigKey.exists?(name: "Invoice No.")
+      key = ConfigKey.create!(name: "Invoice No.", setting_category_id: SettingCategory.first&.id)
+      SystemSetting.create!(tenant_id: tenants(:one).id, config_key: key, config_value: "ZM00001")
+    end
+
+    post new_invoice_api_v1_billing_index_url, headers: @headers, as: :json, params: {
+      shiftId: "SHIFT-VEH", username: users(:one).username, clientName: @client.name, invoiceCurrency: "USD", invoiceDateTime: Date.current.to_s,
+      invoiceReference: "INV-VEH-1", amountDue: "60", renewalMonth: Date.current.to_s, licenseCategory: category.name, licenseOption: license_options(:one).name,
+      vehicles: ["abx8409", " ABX 8409 ", "aeb 1234"]
+    }
+
+    assert_response :success, response.body
+    license = Invoice.find_by!(source_reference: "INV-VEH-1").license
+    assert_equal ["ABX 8409", "AEB 1234"], license.vehicles.map(&:registration_number).sort
+    assert_includes license.vehicles, known
+    assert_equal 2, license.quantity
+  end
+
+  # Offline sync: the phone sends the client, then its invoice and receipt. They used to fail when
+  # the name differed from the office's only in case or spacing, or the industry was unknown.
+  test "a client with an unknown industry registers and the reply gives its account number" do
+    Currency.create!(id: 1, name: "ZWG", symbol: "ZWG") unless Currency.exists?(1) # the clients table defaults currency_id to 1, as on live
+    post client_registration_api_v1_billing_index_url, headers: @headers, as: :json, params: {
+      name: "  Brand   New Shop ", clientType: client_types(:one).name, industry: "No such industry", address: "1 Main",
+      location: "Eastlea", city: "Harare", country: "Zimbabwe", phoneNumber: "", email: "", contactPerson: ""
+    }
+
+    assert_response :success, response.body
+    client = Client.find_by!(name: "Brand New Shop", tenant_id: tenants(:one).id)
+    assert_equal client.client_account_number, response.parsed_body["client_account_number"]
+  end
+
+  test "registering a client the office has under another case says it exists and gives its number" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    post client_registration_api_v1_billing_index_url, headers: @headers, as: :json, params: {
+      name: " #{@client.name.upcase} ", clientType: client_types(:one).name, industry: industries(:one).name
+    }
+
+    assert_response :unprocessable_entity
+    assert_match(/already exist/i, response.parsed_body["message"])
+    assert_equal @client.client_account_number, response.parsed_body["client_account_number"]
+  end
+
+  test "an invoice from the phone finds its client despite case and spacing" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    shift = shifts(:one)
+    shift.update_columns(shift_id: "SHIFT-CASE", tenant_id: tenants(:one).id)
+    unless ConfigKey.exists?(name: "Invoice No.")
+      key = ConfigKey.create!(name: "Invoice No.", setting_category_id: SettingCategory.first&.id)
+      SystemSetting.create!(tenant_id: tenants(:one).id, config_key: key, config_value: "ZM00001")
+    end
+
+    post new_invoice_api_v1_billing_index_url, headers: @headers, as: :json, params: {
+      shiftId: "SHIFT-CASE", username: users(:one).username, clientName: "  #{@client.name.upcase}  ", invoiceCurrency: "USD",
+      invoiceDateTime: Date.current.to_s, invoiceReference: "INV-CASE-1", amountDue: "60", renewalMonth: Date.current.to_s,
+      licenseCategory: license_categories(:one).name, licenseOption: license_options(:one).name
+    }
+
+    assert_response :success, response.body
+    assert_equal @client.id, Invoice.find_by!(source_reference: "INV-CASE-1").client_id
+  end
+
+  test "a transfer receipt from the phone keeps the client's bank; cash drops it" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    shifts(:one).update_columns(shift_id: "SHIFT-BANK", tenant_id: tenants(:one).id)
+    invoice = invoices(:one)
+    invoice.update_columns(client_id: @client.id, source_reference: "INV-BANK-1", deleted: false, is_proforma: false, currency_id: currencies(:one).id)
+    unless ConfigKey.exists?(name: "Receipt No.")
+      key = ConfigKey.create!(name: "Receipt No.", setting_category_id: SettingCategory.first&.id)
+      SystemSetting.create!(tenant_id: tenants(:one).id, config_key: key, config_value: "RC00001")
+    end
+    transfer = PaymentForm.find_or_create_by!(name: "Transfer")
+    cash = PaymentForm.find_or_create_by!(name: "Cash")
+    send_receipt = lambda do |number, method|
+      post new_receipt_api_v1_billing_index_url, headers: @headers, as: :json, params: {
+        shiftId: "SHIFT-BANK", username: users(:one).username, receiptNumber: number, clientName: @client.name,
+        transactionDateTime: Date.current.to_s, amountPaid: 10, currencyUsed: currencies(:one).name,
+        transactionType: method.name, invoice_reference: "INV-BANK-1", clientBank: "  cbz  bank "
+      }
+      assert_response :success, response.body
+      Receipt.find_by!(source_reference: number)
+    end
+
+    assert_equal "cbz bank", send_receipt.call("RCPT-BANK-1", transfer).client_bank
+    assert_nil send_receipt.call("RCPT-BANK-2", cash).client_bank
+  end
+
+  test "the client list sends each client's vehicles" do
+    @client.update_columns(tenant_id: tenants(:one).id)
+    @client.vehicles.create!(tenant_id: @client.tenant_id, registration_number: "ABX 8409", make_model: "Toyota Quantum")
+    get customers_list_api_v1_billing_index_url, headers: @headers
+
+    row = response.parsed_body.find { |c| c["client_account_number"] == @client.client_account_number }
+    assert_equal [{ "registration_number" => "ABX 8409", "make_model" => "Toyota Quantum" }], row["vehicles"]
+  end
+
   test "company details include bank accounts" do
     banks(:one).update_columns(tenant_id: tenants(:one).id, active: true)
     get company_details_api_v1_billing_index_url, headers: @headers

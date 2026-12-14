@@ -47,7 +47,7 @@
                 <td class="zvn"><small><%= r.description %></small></td>
                 <td class="r"><%= zmoney(r.amount, r.currency&.name) %></td>
                 <td><%= r.user&.fullname || r.user_fullname %></td>
-                <td><%= link_to print_receipts_path(id: r), class: "b ghost", title: "Print Receipt", "aria-label": "Print Receipt #{r.reference_number}" do %><i class="fas fa-print" aria-hidden="true"></i><% end %></td>
+                <td><%= link_to print_receipts_path(id: r), class: "b ghost", target: "_blank", rel: "noopener", title: "Print Receipt", "aria-label": "Print Receipt #{r.reference_number}" do %><i class="fas fa-print" aria-hidden="true"></i><% end %></td>
               </tr>
             <% end %>
           </tbody>

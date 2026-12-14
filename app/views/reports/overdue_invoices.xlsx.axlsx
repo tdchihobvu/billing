@@ -20,27 +20,10 @@ wb.add_worksheet(name: "Overdue invoices") do |sheet|
   sheet.add_row ["Overdue invoices as at #{Date.current.strftime("%d/%m/%Y")}"], style: s_title
   sheet.add_row [(filters.presence || ["All overdue invoices"]).join("   |   ")], style: s_sub
   sheet.add_row []
-  sheet.add_row ["#", "Client", "Invoice date", "Invoice No.", "Currency", "Invoice total", "Paid", "Balance", "Due date", "Days overdue", title], style: s_head
-  header_row = 4
+  cols = chosen_columns(overdue_columns)
+  header_row = add_report_rows(sheet, cols, @invoices, head: s_head, money: s_money)
+  add_report_totals(sheet, cols, @invoices.group_by { |i| i.currency.name }, style: s_total, money: s_totm)
 
-  @invoices.each_with_index do |invoice, i|
-    sheet.add_row [i + 1, invoice.client&.name, invoice.invoice_date&.strftime("%d/%m/%Y"), invoice.invoice_number, invoice.currency.name,
-                   invoice.invoice_total.to_d.round(2).to_f, invoice.amount_paid.to_d.round(2).to_f,
-                   (invoice.invoice_total.to_d - invoice.amount_paid.to_d).round(2).to_f,
-                   invoice.effective_due_date(invoice_validity)&.strftime("%d/%m/%Y"), invoice.days_overdue(invoice_validity),
-                   invoice.user&.fullname || invoice.user_fullname],
-                  types: [:integer, :string, :string, :string, :string, :float, :float, :float, :string, :integer, :string],
-                  style: [nil] * 5 + [s_money] * 3 + [nil] * 3
-  end
-
-  @totals.sort.each do |currency, balance|
-    list = @invoices.select { |i| i.currency.name == currency }
-    sheet.add_row [nil, "Total (#{list.size})", nil, nil, currency, list.sum { |i| i.invoice_total.to_d }.round(2).to_f,
-                   list.sum { |i| i.amount_paid.to_d }.round(2).to_f, balance.round(2).to_f, nil, nil, nil],
-                  style: [s_total] * 5 + [s_totm] * 3 + [s_total] * 3
-  end
-
-  sheet.auto_filter = "A#{header_row}:K#{header_row}"
+  sheet.auto_filter = "A#{header_row}:#{report_last_column(cols)}#{header_row}"
   sheet.sheet_view.pane { |p| p.top_left_cell = "A#{header_row + 1}"; p.state = :frozen; p.y_split = header_row }
-  sheet.column_widths 6, 34, 12, 14, 9, 14, 14, 14, 12, 12, 24
 end

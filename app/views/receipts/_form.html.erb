@@ -3,26 +3,35 @@
   <%= form.hidden_field :user_id %>
   <%= form.hidden_field :transaction_source %>
 
-  <section class="zsect">
+  <section class="zsect" data-controller="receipt-form">
     <div class="boxh"><h2>Receipt</h2><span>Fields marked <span class="req"></span> are required</span></div>
     <div class="zgrid">
       <div class="zfield wide"><%= form.label :client_id, "Client", class: "req" %><%= form.select :client_id, @clients.collect { |c| [c.name, c.id] }, { prompt: "Select Client" } %></div>
       <div class="zfield wide">
-        <% open_invoices = @client.invoices.select { |invoice| invoice.balance > 0 } %>
-        <%= form.label :invoice_id, "Select Invoice", class: (attach_invoice_to_receipt == "YES" ? "req" : nil) %>
-        <% if attach_invoice_to_receipt == "YES" %>
-          <%= form.select :invoice_id, open_invoices.collect { |b| [b.invoice_number, b.id] }, { prompt: "Select Invoice" }, required: true %>
+        <% open_invoices = @client.invoices.sales.order(:invoice_date, :id).select { |invoice| invoice.balance > 0 }
+           open_invoices |= [receipt.invoice] if receipt.invoice # editing a receipt on a now-paid invoice
+           must_attach = current_user.tenant.attach_invoice_to_receipt? %>
+        <%= form.label :invoice_id, "Select Invoice", class: (must_attach ? "req" : nil) %>
+        <%= form.select :invoice_id, open_invoices.collect { |b| [b.invoice_details, b.id, { data: { payment_of: b.payment_of } }] }, { prompt: "Select Invoice" }, required: must_attach, data: { receipt_form_target: "invoice", action: "receipt-form#fillPaymentOf" } %>
+        <% if must_attach %>
+          <span class="zhint">Anything paid over the invoice balance goes to the client's next unpaid invoice.</span>
         <% else %>
-          <%= form.select :invoice_id, open_invoices.collect { |b| [b.invoice_details, b.id] }, { prompt: "Select Invoice" } %>
           <span class="zhint">Leave empty to put the payment on the client's account.</span>
         <% end %>
-        <% if open_invoices.empty? %><span class="zhint">This client has no unpaid invoices.</span><% end %>
+        <% if open_invoices.empty? %><span class="zhint"><%= must_attach ? "This client has no unpaid invoices, so a receipt cannot be recorded. Raise an invoice first." : "This client has no unpaid invoices." %></span><% end %>
       </div>
       <div class="zfield"><%= form.label :transaction_date, "Transaction Date", class: "req" %><%= form.date_field :transaction_date, max: Date.current %></div>
       <div class="zfield"><%= form.label :currency_id, "Currency", class: "req" %><%= form.select :currency_id, Currency.all.collect { |c| [c.name, c.id] }, { prompt: "Select Currency" } %></div>
-      <div class="zfield"><%= form.label :payment_form_id, "Payment Form", class: "req" %><%= form.select :payment_form_id, PaymentForm.where(is_setoff: false).collect { |c| [c.name, c.id] }, { prompt: "Select Form" } %></div>
+      <div class="zfield"><%= form.label :payment_form_id, "Payment Form", class: "req" %><%= form.select :payment_form_id, PaymentForm.where(is_setoff: false).collect { |c| [c.name, c.id, { data: { needs_bank: c.needs_bank? } }] }, { prompt: "Select Form" }, data: { receipt_form_target: "form", action: "receipt-form#toggle" } %></div>
+      <div class="zfield" data-receipt-form-target="field">
+        <%= form.label :client_bank, "Client's bank", class: "req" %>
+        <%= form.text_field :client_bank, list: "client-banks", placeholder: "Ask the client, e.g. CBZ", autocomplete: "off" %>
+        <datalist id="client-banks">
+          <% Receipt.where(tenant_id: current_user.tenant_id).where.not(client_bank: nil).distinct.order(:client_bank).limit(100).pluck(:client_bank).each do |name| %><option value="<%= name %>"></option><% end %>
+        </datalist>
+      </div>
       <div class="zfield"><%= form.label :amount, "Amount", class: "req" %><%= form.text_field :amount, inputmode: "decimal" %></div>
-      <div class="zfield wide"><%= form.label :description, "Comment/Narration", class: "req" %><%= form.text_area :description %></div>
+      <div class="zfield wide"><%= form.label :description, "Payment of", class: "req" %><%= form.text_area :description, data: { receipt_form_target: "paymentOf" } %><span class="zhint">Filled from the invoice you choose. You can change it.</span></div>
     </div>
   </section>
 

@@ -3,7 +3,7 @@
   <%= render "shared/zhead", title: "Collections", crumb: link_to("Reports", reports_path),
              actions: safe_join([
                link_to("Export By User", collections_by_user_reports_path(exp.except(:user_id)), class: "b"),
-               link_to("Export", collections_reports_path(exp), class: "b main")
+               render("export_columns", columns: collections_columns, url: collections_reports_path(exp), key: "collections")
              ]) %>
 
   <%= render "report_filters", url: collections_reports_path, from_key: :from, to_key: :to %>

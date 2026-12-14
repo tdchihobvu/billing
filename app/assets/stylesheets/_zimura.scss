@@ -2876,3 +2876,15 @@ table.zt.zlines { min-width: 0; }
   .zvehbar { align-items: stretch; flex-direction: column; }
   .zvehtools .b { flex: 1; justify-content: center; min-height: 44px; }
 }
+
+/* Report export: Columns picker beside the Export button */
+.zcolpick { display: inline-flex; gap: 8px; align-items: flex-start; position: relative; }
+.zcolmenu { position: relative; }
+.zcolmenu > summary { list-style: none; cursor: pointer; }
+.zcolmenu > summary::-webkit-details-marker { display: none; }
+.zcolbox {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 240px; max-height: 60vh; overflow: auto;
+  display: grid; gap: 6px; padding: 12px 14px; background: #fff; border: 1px solid rgba(0,0,0,.12);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.12); text-align: left;
+}
+.zcolbox .zcheck { white-space: nowrap; }

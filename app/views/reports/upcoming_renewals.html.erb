@@ -7,7 +7,7 @@
 <div class="zpage">
   <%= render "shared/zhead", title: "Expiring licences", crumb: link_to("Reports", reports_path),
              sub: "#{pluralize(@licenses.size, 'licence')} expiring #{@start_date.strftime('%d %b %Y')} to #{@end_date.strftime('%d %b %Y')}",
-             actions: link_to("Download Excel", upcoming_renewals_reports_path(request.query_parameters.merge(from: @start_date, to: @end_date, format: :xlsx).except("period")), data: { turbo: false }, class: "b main") %>
+             actions: render("export_columns", columns: renewals_columns, url: upcoming_renewals_reports_path(request.query_parameters.merge(from: @start_date, to: @end_date, format: :xlsx).except("period", "columns")), key: "renewals", label: "Download Excel") %>
 
   <section class="box">
     <nav class="ztabs" aria-label="Period">

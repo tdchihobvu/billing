@@ -4,7 +4,7 @@
              actions: safe_join([
                link_to("Export By #{default_user_title}", sales_by_user_reports_path(exp.except(:user_id)), class: "b"),
                link_to("VAT Sales", vat_sales_reports_path(exp), class: "b"),
-               link_to("Export", sales_reports_path(exp), class: "b main")
+               render("export_columns", columns: sales_columns, url: sales_reports_path(exp), key: "sales")
              ]) %>
 
   <%= render "report_filters", url: sales_reports_path, from_key: :start_date, to_key: :end_date %>

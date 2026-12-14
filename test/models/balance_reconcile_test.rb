@@ -1,4 +1,5 @@
 require "test_helper"
+require "minitest/mock"
 
 # Invoice balances must agree with the client's statement (issue 7: settled invoices shown as unpaid).
 class BalanceReconcileTest < ActiveSupport::TestCase
@@ -63,6 +64,31 @@ class BalanceReconcileTest < ActiveSupport::TestCase
 
     assert_not_equal taken, copy.invoice_number
     assert_equal 1, Invoice.where(tenant_id: @invoice.tenant_id, is_proforma: false, invoice_number: taken).count
+  end
+
+  test "an overpayment on one invoice pays off the client's next invoice" do
+    nxt = invoices(:two)
+    nxt.update_columns(client_id: @client.id, currency_id: @invoice.currency_id, deleted: false, is_proforma: false,
+                       paid: false, discount: 0, rate: 1, account_credit: 0, invoice_date: @invoice.invoice_date + 1)
+    nxt.update_balance
+    extra = 10.to_d
+
+    @receipt.update!(invoice_id: @invoice.id, amount: @invoice.total.to_d + extra)
+
+    assert @invoice.reload.paid?
+    assert_equal extra, nxt.reload.account_credit
+    assert_equal nxt.total.to_d - extra, nxt.balance
+  end
+
+  test "with Attach Invoice to Receipt on, a receipt without an invoice is refused" do
+    receipt = Receipt.new(@receipt.attributes.except("id", "reference_number", "source_reference"))
+    receipt.reference_number = receipt.source_reference = "TEST-NO-INVOICE"
+    receipt.invoice_id = receipt.invoice_reference = nil
+
+    receipt.tenant.stub(:attach_invoice_to_receipt?, true) do
+      assert_not receipt.valid?
+      assert_match "must be attached", receipt.errors[:invoice].join
+    end
   end
 
   test "a fully paid invoice gets no account credit" do

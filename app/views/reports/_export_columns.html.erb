@@ -1,0 +1,13 @@
+<%# Export button with a Columns picker. locals: columns (ReportsHelper::Col list), url, key (remembers the choice), label %>
+<span class="zcolpick" data-controller="report-columns" data-report-columns-key-value="<%= key %>">
+  <details class="zcolmenu">
+    <summary class="b"><i class="fas fa-columns" aria-hidden="true"></i> Columns</summary>
+    <div class="zcolbox" role="group" aria-label="Columns to include in the export">
+      <% columns.each do |c| %>
+        <label class="zcheck"><input type="checkbox" value="<%= c.key %>" checked data-report-columns-target="box"> <%= c.label %></label>
+      <% end %>
+      <span class="zhint">Untick the columns you don't need. Your choice is remembered.</span>
+    </div>
+  </details>
+  <%= link_to local_assigns.fetch(:label, "Export"), url, class: "b main", data: { turbo: false, report_columns_target: "link", action: "report-columns#go" } %>
+</span>

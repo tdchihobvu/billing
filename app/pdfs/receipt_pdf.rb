@@ -134,7 +134,7 @@ class ReceiptPdf < Prawn::Document
 
     facts = [
       ["Date received", @r.transaction_date&.strftime("%d %B %Y")],
-      ["Payment method", @r.payment_form&.name],
+      ["Payment method", @r.payment_method_with_bank],
       ["Recorded by", @r.user&.fullname.presence || @r.user_fullname]
     ]
     col_x = bounds.width - 220
@@ -162,7 +162,7 @@ class ReceiptPdf < Prawn::Document
     left_end = cursor
 
     move_cursor_to y
-    label "Payment for", at: [bounds.width - 240, y], width: 240
+    label "Payment of", at: [bounds.width - 240, y], width: 240
     bounding_box([bounds.width - 240, y - 12], width: 240) do
       text @r.description.to_s.presence || "Payment", size: 9.5, color: INK, leading: 1.5
       if @r.reason.present? && @r.reason != @r.description
