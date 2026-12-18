@@ -51,10 +51,12 @@ class InvoicePdf < Prawn::Document
 		invoice_items_header
 		if @invoice.license
 			invoice_license_items
+			@totals_top = cursor
 			move_down 5
 			invoice_license_items_footer
 		else
 			invoice_items
+			@totals_top = cursor
 			move_down 5
 			invoice_items_footer
 		end
@@ -62,7 +64,7 @@ class InvoicePdf < Prawn::Document
 		move_up 10
 		unless @invoice.bank.nil?
 			# stroke_rectangle [0,200], 350,80
-			bounding_box([0,180], width: 350, height: 80, :pad => 2) do 
+			bounding_box([0, bank_top(80, 180)], width: 350, height: 80, :pad => 2) do 
 			  fill_color "056CA1"
 			  text "Transfer funds in account below:", align: :left, size: 9
 			  fill_color "222222"
@@ -81,9 +83,10 @@ class InvoicePdf < Prawn::Document
 			end
 		else
 			x = 140
+			top = bank_top(60, 200)
 			tenant.banks.active.each_with_index do |bank,i|
 			# stroke_rectangle [0,200], 90,60
-			bounding_box([x*i,200], width: 130, height: 60, :pad => 2) do 
+			bounding_box([x*i, top], width: 130, height: 60, :pad => 2) do 
 			  fill_color "056CA1"
 			    fill_color "222222"
 			    move_down 3
@@ -243,6 +246,15 @@ class InvoicePdf < Prawn::Document
         (@invoice.discount_amount.positive? ? [["Discount",number_to_currency(-@invoice.discount_amount, unit: "")]] : []) +
         [["VAT Total",number_to_currency(@invoice.discount_amount.positive? ? @invoice.vat : @invoice.license.vat, unit: "")]] +
         [["Invoice Total #{@invoice.currency.name}",number_to_currency(@invoice.discount_amount.positive? ? @invoice.total : @invoice.license.amount, unit: "")]]
+	end
+
+	# The bank details sit at a fixed height near the foot of the page, left of the totals. A long
+	# item list reaches past that, so they start level with the totals, or on a new page if no room.
+	def bank_top(height, preferred)
+		top = [(@totals_top || cursor) - 6, preferred].min
+		return top if top >= height
+		start_new_page
+		cursor
 	end
 
 end
