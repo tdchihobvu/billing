@@ -1,6 +1,8 @@
 require "net/http"
 require "json"
 require "bigdecimal"
+require "timeout"
+require "socket"
 
 # Client for the Axis Solutions RevMax virtual fiscal device web service (ZIMRA FDMS).
 #
@@ -37,19 +39,47 @@ class RevmaxClient
     data
   end
 
-  def config  = call("GetConfig")
-  def license = call("GetLicense")
-  def open_day  = call("OpenFiscalDay")
-  def close_day = call("CloseFiscalDay")
+  def config
+    call("GetConfig")
+  end
+
+  def license
+    call("GetLicense")
+  end
+
+  def open_day
+    call("OpenFiscalDay")
+  end
+
+  def close_day
+    call("CloseFiscalDay")
+  end
 
   # receipt_type: "FiscalInvoice", "CreditNote" (pass reference: original invoice no) or "DebitNote".
   # The fiscal day is never opened here: a person opens it (FiscalDayEvent), so every day is on record.
   def fiscalise(receipt_type: "FiscalInvoice", reference: "", **invoice)
-    day = begin; status["fiscalDayStatus"]; rescue Error, *NETWORK_ERRORS; nil; end # unknown: let SubmitReceipt answer
+    day = begin
+      status["fiscalDayStatus"]
+    rescue Error, *NETWORK_ERRORS
+      nil
+    end
+
     raise Error, DAY_CLOSED_MESSAGE if day == "FiscalDayClosed"
-    res = call("SubmitReceipt", self.class.build_receipt(receipt_type:, reference:, **invoice))
-    # receiptTaxes = ZIMRA's own VAT per tax group; the figure local records must match.
-    res.slice(*RESULT_KEYS).merge("receiptTaxes" => res.dig("Data", "receipt", "receiptTaxes") || [])
+
+    res = call(
+      "SubmitReceipt",
+      self.class.build_receipt(
+        receipt_type: receipt_type,
+        reference: reference,
+        **invoice
+      )
+    )
+
+    # receiptTaxes = ZIMRA's own VAT per tax group.
+    # Local records must match these figures.
+    res.slice(*RESULT_KEYS).merge(
+      "receiptTaxes" => res.dig("Data", "receipt", "receiptTaxes") || []
+    )
   end
 
   # Splits ZIMRA's VAT for one tax group across its line totals (largest remainder),
