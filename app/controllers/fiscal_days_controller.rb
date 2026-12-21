@@ -12,8 +12,13 @@ class FiscalDaysController < ApplicationController
     end
   end
 
-  def open_day = perform("open")
-  def close_day = perform("close")
+  def open_day
+    perform("open")
+  end
+
+  def close_day
+    perform("close")
+  end
 
   private
 
