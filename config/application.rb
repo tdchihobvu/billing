@@ -14,6 +14,7 @@ module Rail7App
     config.hosts << "zimura.aibes.online"
     config.hosts << "licensing.zimura.co.zw"
     config.hosts << "aibes-billing-6434be043bbd.herokuapp.com"
+    config.hosts << "billing.dapsoft.co.zw"
 
     # Configuration for the application, engines, and railties goes here.
     #
