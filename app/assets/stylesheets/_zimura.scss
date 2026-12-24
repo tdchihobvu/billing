@@ -16,25 +16,29 @@ body {
   --chrome-2: color-mix(in srgb, var(--brand) 78%, #000);
   --chrome-text: var(--brand-ink);
   --chrome-muted: color-mix(in srgb, var(--brand-ink) 88%, var(--brand));
-  --sun: #f3b81b;
+  // The highlight: a company's "Highlight Color" setting when set (ZIMURA's gold), else a light shade of its colour.
+  --sun: color-mix(in srgb, var(--brand) 45%, #fff);
+  --sun-ink: color-mix(in srgb, var(--brand) 35%, #000);
+  // Warnings and part payments stay amber for every company.
   --sun-soft: #fff3cf;
-  --ground: #faf7f7;
+  // Backgrounds, lines and greys carry a trace of the company colour, not ZIMURA's maroon.
+  --ground: color-mix(in srgb, var(--brand) 3%, #fbfbfb);
   --surface: #ffffff;
-  --head: #fcfafa;
-  --muted-bg: #f3eded;
+  --head: color-mix(in srgb, var(--brand) 2%, #fdfdfd);
+  --muted-bg: color-mix(in srgb, var(--brand) 6%, #f4f4f4);
   --rose: color-mix(in srgb, var(--brand) 10%, #fff);
   --chip: color-mix(in srgb, var(--brand) 7%, #fff);
   --rowsel: color-mix(in srgb, var(--brand) 5%, #fff);
-  --ink: #211819;
-  --soft: #6f6364;
-  --line: #ece5e5;
-  --line-strong: #cdbfc0;
+  --ink: color-mix(in srgb, var(--brand) 6%, #1f1f1f);
+  --soft: color-mix(in srgb, var(--brand) 10%, #666);
+  --line: color-mix(in srgb, var(--brand) 5%, #ececec);
+  --line-strong: color-mix(in srgb, var(--brand) 12%, #c8c8c8);
   --paid: #23744a;
   --paid-soft: #e1f2e8;
   --late: #c0281e;
   --late-soft: #fde5e2;
   --part: #8a5d00;
-  --shadow: 0 20px 50px -24px rgba(46, 18, 20, 0.45);
+  --shadow: 0 20px 50px -24px color-mix(in srgb, var(--chrome-2) 45%, transparent);
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --text: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --bs-body-font-family: var(--text);
@@ -164,7 +168,7 @@ h1, h2, h3, .h1, .h2, .h3 {
   margin-left: auto;
   font: 600 11.5px var(--text);
   background: var(--chrome-2);
-  color: #f1dfe0;
+  color: var(--chrome-muted);
   border-radius: 999px;
   padding: 1px 8px;
 
@@ -259,7 +263,7 @@ h1, h2, h3, .h1, .h2, .h3 {
 
 .app-nav__who {
   font: 600 13.5px var(--text);
-  color: #f5e9e9;
+  color: var(--chrome-muted);
 
   small {
     color: var(--chrome-muted);
@@ -750,7 +754,7 @@ table.zt {
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--chrome);
-  color: #f5e9e9;
+  color: var(--chrome-muted);
 
   button,
   a {
@@ -759,13 +763,13 @@ table.zt {
     padding: 7px 12px;
     font-weight: 600;
     background: var(--chrome-2);
-    color: #f5e9e9;
+    color: var(--chrome-muted);
     text-decoration: none;
   }
 
   .go {
     background: var(--sun);
-    color: #2e1214;
+    color: var(--sun-ink);
   }
 }
 

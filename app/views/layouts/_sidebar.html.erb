@@ -1,4 +1,4 @@
-<aside id="accordionSidebar" class="app-nav" style="--brand: <%= brand_color %>; --brand-ink: <%= brand_ink %>;" aria-label="Main menu">
+<aside id="accordionSidebar" class="app-nav" style="<%= brand_style %>" aria-label="Main menu">
   <div class="app-nav__head">
     <%= link_to root_path, class: "app-nav__brand", "aria-label": "#{tenant.trading_name.presence || tenant.company_name} home" do %>
       <% if (logo = tenant_logo_url) %>

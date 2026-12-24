@@ -102,6 +102,16 @@ module ApplicationHelper
 		value.match?(/\A#(\h{3}|\h{6})\z/) ? value : DEFAULT_BRAND_COLOR
 	end
 
+	# A company's own highlight ("Highlight Color" setting), or nil to use a shade of its colour.
+	def brand_highlight
+		value = tenant_setting('Highlight Color').to_s.strip
+		value if value.match?(/\A#(\h{3}|\h{6})\z/)
+	end
+
+	def brand_style
+		"--brand: #{brand_color}; --brand-ink: #{brand_ink};#{" --sun: #{brand_highlight};" if brand_highlight}"
+	end
+
 	# Dark or white text, whichever is readable on the company colour.
 	def brand_ink
 		hex = brand_color.delete("#")

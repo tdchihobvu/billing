@@ -13,6 +13,9 @@ class Role < ApplicationRecord
     "cashier" => { name: "Inspector", position: 6, description: "Visits clients, raises licence invoices, records receipts and prints approved licences." }
   }.freeze
 
+  # "Inspector" is a licensing word (ZIMURA's field staff); other companies start with "Cashier".
+  CASHIER_DESCRIPTION = "Raises invoices and records receipts."
+
   # Starting permissions, chosen to fit each job. A Super admin can change them on the Roles page.
   DEFAULT_PERMISSIONS = {
     "admin" => Permission::KEYS - %w[roles.manage licenses.approve_finance licenses.approve_final],
@@ -45,8 +48,16 @@ class Role < ApplicationRecord
 
   def self.ensure_defaults!(tenant)
     existing = where(tenant_id: tenant.id).pluck(:key)
-    (BUILT_IN.keys - existing).each do |key|
+    missing = BUILT_IN.keys - existing
+    return if missing.empty?
+
+    licensing = tenant.system_modules.exists?(name: "Licensing")
+    missing.each do |key|
       info = BUILT_IN[key]
+      unless licensing
+        info = info.merge(name: "Cashier", description: CASHIER_DESCRIPTION) if key == "cashier"
+        info = info.merge(description: info[:description].sub("Inspectors", "cashiers")) if key == "supervisor"
+      end
       create!(tenant_id: tenant.id, key: key, name: info[:name], description: info[:description], position: info[:position],
               built_in: true, permissions: key == "superadmin" ? Permission::KEYS : DEFAULT_PERMISSIONS.fetch(key, []))
     end
