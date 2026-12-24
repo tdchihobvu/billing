@@ -3,7 +3,9 @@
 #
 #   FiscaliseCreditNote.call(credit_note)
 class FiscaliseCreditNote < FiscaliseInvoice
-  def self.call(credit_note, client: RevmaxClient.new) = new(credit_note, client).call
+  def self.call(credit_note, client: RevmaxClient.new)
+    new(credit_note, client).call
+  end
 
   def initialize(credit_note, client)
     super(credit_note.invoice, client)

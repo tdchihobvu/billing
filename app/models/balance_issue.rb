@@ -16,9 +16,17 @@ class BalanceIssue < ApplicationRecord
   scope :open, -> { where(fixed_at: nil) }
   scope :fixable, -> { where(kind: NEEDS_FIX) }
 
-  def label = KINDS.dig(kind, 0) || kind.humanize
-  def explanation = KINDS.dig(kind, 1)
-  def tone = KINDS.dig(kind, 2) || ""
+  def label
+    KINDS.dig(kind, 0) || kind.humanize
+  end
+
+  def explanation
+    KINDS.dig(kind, 1)
+  end
+
+  def tone
+    KINDS.dig(kind, 2) || ""
+  end
 
   # Recalculates the invoice's stored figures from its items and receipts.
   # Uses the same safe correction as the rest of the system: an invoice paid through

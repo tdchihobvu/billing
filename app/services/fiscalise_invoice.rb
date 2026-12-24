@@ -1,9 +1,15 @@
-# Sends an Invoice to RevMax (ZIMRA FDMS) and saves the result (QR URL, verification code, ...) on it.
-# Line VAT is rewritten from ZIMRA's figures so local VAT never drifts from what ZIMRA recorded.
+
+# Sends an Invoice to RevMax (ZIMRA FDMS) and saves the result
+# (QR URL, verification code, ...) on it.
 #
-#   FiscaliseInvoice.call(invoice)          # after the invoice and its items are saved
+# Line VAT is rewritten from ZIMRA's figures so local VAT never
+# drifts from what ZIMRA recorded.
+#
+# FiscaliseInvoice.call(invoice)
 class FiscaliseInvoice
-  def self.call(invoice, client: RevmaxClient.new) = new(invoice, client).call
+  def self.call(invoice, client: RevmaxClient.new)
+    new(invoice, client).call
+  end
 
   def initialize(invoice, client)
     @invoice = invoice
@@ -11,77 +17,129 @@ class FiscaliseInvoice
   end
 
   def call
-    return @invoice if @invoice.fiscalised_at.present? # never submit twice; FDMS rejects duplicates anyway
+    return @invoice if @invoice.fiscalised_at.present?
+
     raise RevmaxClient::Error, "Proformas can't be sent to ZIMRA" if @invoice.is_proforma?
     raise RevmaxClient::Error, "This invoice is no longer active" if @invoice.deleted?
 
-    result = @client.fiscalise(invoice_no: @invoice.invoice_number, currency: @invoice.currency.name,
-                               lines: checked_lines, buyer: buyer, notes: @invoice.description.presence || "Invoice")
+    result = @client.fiscalise(
+      invoice_no: @invoice.invoice_number,
+      currency: @invoice.currency.name,
+      lines: checked_lines,
+      buyer: buyer,
+      notes: @invoice.description.presence || "Invoice"
+    )
 
     @invoice.transaction do
       @invoice.update!(fiscal_fields(result))
       sync_vat(result["receiptTaxes"])
     end
+
     @invoice
   end
 
   private
 
-  # Discounts and licence amounts live outside the item lines; ZIMRA must get the invoice's real total.
+  # Discounts and licence amounts live outside the item lines;
+  # ZIMRA must get the invoice's real total.
   def checked_lines
     receipt_lines = lines
-    sent = receipt_lines.sum { |l| (l[:price] * l[:qty]).round(2) }
-    unless sent == @invoice.total.to_d.round(2)
-      raise RevmaxClient::Error, "Item lines add up to #{sent.to_s('F')} but the invoice total is " \
-                                 "#{@invoice.total.to_d.round(2).to_s('F')}; ZIMRA would record the wrong amount"
+
+    sent = receipt_lines.sum do |line|
+      (line[:price] * line[:qty]).round(2)
     end
+
+    unless sent == @invoice.total.to_d.round(2)
+      raise RevmaxClient::Error,
+            "Item lines add up to #{sent.to_s('F')} but the invoice total is " \
+            "#{@invoice.total.to_d.round(2).to_s('F')}; ZIMRA would record the wrong amount"
+    end
+
     receipt_lines
   end
 
   def fiscal_fields(result)
-    { fiscal_qr_url: result["QRCode"], fiscal_verification_code: result["VerificationCode"],
-      fdms_invoice_no: result["FDMSInvoiceNo"], fiscal_day_no: result["FiscalDayNo"],
-      fiscal_device_id: result["DeviceID"], fiscalised_at: Time.current }
+    {
+      fiscal_qr_url: result["QRCode"],
+      fiscal_verification_code: result["VerificationCode"],
+      fdms_invoice_no: result["FDMSInvoiceNo"],
+      fiscal_day_no: result["FiscalDayNo"],
+      fiscal_device_id: result["DeviceID"],
+      fiscalised_at: Time.current
+    }
   end
 
-  def items = @items ||= @invoice.invoice_items.reject(&:deleted)
+  def items
+    @items ||= @invoice.invoice_items.reject(&:deleted)
+  end
 
-  def tax_code(item) = item.vat_type&.rate.to_d.zero? ? "B" : "A"
+  def tax_code(item)
+    item.vat_type&.rate.to_d.zero? ? "B" : "A"
+  end
 
   def lines
     raise RevmaxClient::Error, "The invoice has no item lines" if items.empty?
 
     items.map do |item|
-      total = item.line_total.to_d.round(2) # line_total is VAT-inclusive
+      total = item.line_total.to_d.round(2)
       price = (total / item.quantity).round(2)
-      # A total that price x qty can't reproduce (e.g. 10.00 / 3) would make ZIMRA's total differ from ours.
+
       unless (price * item.quantity).round(2) == total
-        raise RevmaxClient::Error, "Line '#{item.description}': total #{total.to_s('F')} is not qty x a 2-decimal price"
+        raise RevmaxClient::Error,
+              "Line '#{item.description}': total #{total.to_s('F')} is not qty x a 2-decimal price"
       end
 
-      { name: item.description.to_s.squish, qty: item.quantity, price: price, tax_code: tax_code(item),
-        hs_code: item.item_code.to_s.match?(/\A\d{8}\z/) ? item.item_code : "99001000" }
+      {
+        name: item.description.to_s.squish,
+        qty: item.quantity,
+        price: price,
+        tax_code: tax_code(item),
+        hs_code: item.item_code.to_s.match?(/\A\d{8}\z/) ? item.item_code : "99001000"
+      }
     end
   end
 
   # Rewrites line VAT so each tax group sums exactly to ZIMRA's taxAmount.
-  # update_columns: InvoiceItem's before_save would recompute VAT from the price and undo this.
+  # update_columns prevents before_save callbacks from recomputing VAT.
   def sync_vat(taxes)
-    taxes.each do |tax|
-      group = items.select { |i| tax_code(i) == tax["taxCode"] }
+    (taxes || []).each do |tax|
+      group = items.select do |item|
+        tax_code(item) == tax["taxCode"]
+      end
+
       next if group.empty?
 
-      shares = RevmaxClient.allocate_vat(group.map { |i| i.line_total.round(2) }, tax["taxPercent"], tax["taxAmount"])
-      group.zip(shares) { |item, vat| item.update_columns(line_vat: vat, vat: vat / item.quantity) }
+      shares = RevmaxClient.allocate_vat(
+        group.map { |item| item.line_total.to_d.round(2) },
+        tax["taxPercent"],
+        tax["taxAmount"]
+      )
+
+      group.zip(shares) do |item, vat|
+        item.update_columns(
+          line_vat: vat,
+          vat: vat / item.quantity
+        )
+      end
     end
   end
 
   # FDMS requires buyer details only for VAT-registered customers.
   def buyer
-    c = @invoice.client
-    return {} if c.nil? || c.vat_number.blank?
+    customer = @invoice.client
 
-    { name: c.name, trade_name: c.trading_name, vat: c.vat_number, tin: c.bp_number,
-      phone: c.mobile.presence || c.phone, email: c.email, street: c.address_1, city: c.city, province: c.city }
+    return {} if customer.nil? || customer.vat_number.blank?
+
+    {
+      name: customer.name,
+      trade_name: customer.trading_name,
+      vat: customer.vat_number,
+      tin: customer.bp_number,
+      phone: customer.mobile.presence || customer.phone,
+      email: customer.email,
+      street: customer.address_1,
+      city: customer.city,
+      province: customer.city
+    }
   end
 end
